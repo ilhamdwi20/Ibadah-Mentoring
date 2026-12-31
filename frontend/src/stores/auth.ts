@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api, ApiError, setBearerToken } from '@/api/client'
+import { cleanupLocalData } from '@/lib/offlineCleanup'
 import type { ConsentType, MePayload, PrivacyNotice, Role, User } from '@/types/api'
+import type { City } from '@/types/ibadah'
 
 /**
  * Status sesi pengguna (Fase 1).
@@ -13,6 +15,7 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
   const consents = ref<MePayload['consents'] | null>(null)
   const privacyNoticeVersion = ref<string | null>(null)
+  const prayerPreference = ref<City | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -26,6 +29,7 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = payload.user
     consents.value = payload.consents
     privacyNoticeVersion.value = payload.privacy_notice_version
+    prayerPreference.value = payload.prayer_preference ?? null
   }
 
   async function login(username: string, password: string): Promise<boolean> {
@@ -65,9 +69,14 @@ export const useAuthStore = defineStore('auth', () => {
       // Token mungkin sudah kedaluwarsa; sesi lokal tetap dibersihkan.
     }
 
+    // SEC-10: logout membersihkan seluruh data lokal (IndexedDB, Cache Storage,
+    // preferensi, tasbih) termasuk saat permintaan logout gagal.
+    await cleanupLocalData()
+
     user.value = null
     consents.value = null
     privacyNoticeVersion.value = null
+    prayerPreference.value = null
     setBearerToken(null)
   }
 
@@ -142,6 +151,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     consents,
     privacyNoticeVersion,
+    prayerPreference,
     loading,
     error,
     isAuthenticated,

@@ -18,8 +18,8 @@ const needsPrivacyConsent = computed(() => auth.consents?.privacy === false)
     <div class="card stack">
       <h1>{{ greeting }}</h1>
       <p class="muted">
-        Platform ini masih dalam tahap fondasi. Fitur mentoring dan amalan yaumiyah
-        menyusul pada fase berikutnya.
+        Ibadah harian dan monitoring mentoring. Jadwal sholat, Al-Qur'an, doa,
+        Al-Ma'tsurat, dan tasbih dapat dibuka kapan saja, termasuk saat offline.
       </p>
     </div>
 
@@ -30,6 +30,33 @@ const needsPrivacyConsent = computed(() => auth.consents?.privacy === false)
         peserta aktif.
       </p>
       <RouterLink class="btn" to="/privasi">Baca pemberitahuan privasi</RouterLink>
+    </div>
+
+    <div class="card stack">
+      <h2>Ibadah harian</h2>
+      <div class="home__links">
+        <RouterLink class="home__link" to="/ibadah">
+          <strong>Jadwal Sholat &amp; Kalender</strong>
+          <span class="muted">
+            Jadwal Kemenag RI, countdown, adzan saat aplikasi terbuka, tanggal Hijriah,
+            dan pengingat puasa sunnah.
+          </span>
+        </RouterLink>
+        <RouterLink class="home__link" to="/ibadah/quran">
+          <strong>Al-Qur'an</strong>
+          <span class="muted">
+            114 surah dan 30 juz, terjemah Kemenag, tafsir, latin, audio, bookmark privat,
+            dan bacaan offline.
+          </span>
+        </RouterLink>
+        <RouterLink class="home__link" to="/ibadah/dzikir">
+          <strong>Doa, Al-Ma'tsurat &amp; Tasbih</strong>
+          <span class="muted">
+            Doa, Al-Ma'tsurat Sughro/Kubro pagi dan petang, tasbih digital, serta
+            pintasan "Catat ke Yaumiyah".
+          </span>
+        </RouterLink>
+      </div>
     </div>
 
     <div class="card stack">
@@ -55,6 +82,26 @@ const needsPrivacyConsent = computed(() => auth.consents?.privacy === false)
 <style scoped>
 .home__notice {
   border-left: 4px solid var(--accent-primary);
+}
+
+.home__links {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.home__link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--surface-field-border);
+  border-radius: var(--radius-field);
+  color: var(--text-primary);
+}
+
+.home__link:hover,
+.home__link:focus-visible {
+  border-color: var(--accent-primary);
 }
 
 .home__facts {

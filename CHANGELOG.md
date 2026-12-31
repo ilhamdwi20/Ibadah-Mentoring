@@ -5,6 +5,107 @@ penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Belum dirilis]
 
+## [0.4.0] - 2026-12-31
+
+Fase 4 (Ibadah & PWA): jadwal sholat, kalender Hijriah/puasa, reader
+Al-Qur'an dan dzikir offline, bookmark privat, serta PWA yang dapat dipakai
+tanpa jaringan sesuai PRD v1.1 (FR-PRY-01..07, FR-QRN-01..09, FR-CNT-01,
+SEC-10, UAT-01/02/08).
+
+### Ditambahkan
+
+- Jadwal sholat publik (`GET /cities`, `GET /prayer-schedules`,
+  FR-PRY-01..04): daftar kota per provinsi dengan zona WIB/WITA/WIT; jadwal
+  bulanan dari EQuran.id (metode Kemenag RI) disimpan di
+  `prayer_schedules_cache`. Cache lengkap dan segar (<24 jam) dipakai ulang
+  tanpa memanggil penyedia; bila penyedia gagal dan cache tersedia, respons
+  200 dengan `meta.source = "cache"`, `meta.stale = true`, dan
+  `meta.notice = "Menampilkan jadwal tersimpan."`; tanpa cache dibalas 502
+  `PRAYER_PROVIDER_UNAVAILABLE`. Perintah
+  `php spark ihm:sync-prayer-schedules [--month YYYY-MM] [--city kode]`
+  menyegarkan bulan berjalan dan bulan depan.
+- Kalender Hijriah dan pengingat puasa (`GET /calendar/hijri`,
+  `GET /calendar/fasting`, FR-PRY-05..07): konversi tabular Kuwaiti dengan
+  `hijri_offset` (-1/0/+1) dari `app_settings` berversi (BR-18), nama bulan
+  dan hari Indonesia. Aturan puasa sunnah BR-12: Senin/Kamis, Ayyamul Bidh
+  13-15 (Dzulhijjah hanya 14-15), tanpa pernah mengingatkan Ramadhan,
+  1 Syawal, dan 10-13 Dzulhijjah.
+- Reader Al-Qur'an publik (`GET /quran/surahs`, `/quran/surahs/{id}`,
+  `/quran/juz/{n}`, FR-QRN-01/02/09): 114 surah dan 6236 ayat dengan teks Arab,
+  terjemah Kemenag, latin, tafsir, dan URL audio CDN; navigasi surah dan
+  30 juz memakai pemetaan AlQuran.cloud. `GET /meta/version` menerbitkan
+  `content_version` dan checksum SHA-256 dataset `quran`, `quran_juz`, dan
+  `dhikr` yang dipublikasikan lewat `content_versions` (FR-CNT-01: sumber,
+  lisensi, tashih, verifikator, dan checksum wajib lengkap).
+- Konten dzikir publik (`GET /content/dhikr?type=&variant=&session=`,
+  FR-QRN-03/04): doa, Al-Ma'tsurat Sughro/Kubro pagi/petang, dan tasbih;
+  setiap butir mencantumkan sumber hadis/kitab dan verifikator. Seed
+  `backend/resources/content/dhikr_seed.json` berisi 28 butir Al-Ma'tsurat
+  dan 5 butir tasbih.
+- Impor konten server (`php spark ihm:import-content --dataset all`,
+  FR-CNT-01): mengimpor kota, Al-Qur'an (EQuran.id + peta juz AlQuran.cloud),
+  dan dzikir dalam satu kali jalan; urutan `quran` sebelum `dhikr`; penggantian
+  utuh dalam transaksi. Mencatat checksum dan referensi tashih/lisensi di
+  `content_versions`. Tidak ada panggilan EQuran.id saat aplikasi berjalan.
+- Preferensi kota pengguna login (`PUT /me/prayer-preference`, FR-PRY-02) dan
+  `prayer_preference` pada `GET /me`; pilihan tamu tersimpan di perangkat.
+- Bookmark dan terakhir dibaca privat (`GET/POST /bookmarks`,
+  `DELETE /bookmarks/{id}`, `PUT /bookmarks/last-read`, FR-QRN-06): hanya
+  milik pengguna sendiri; bookmark pengguna lain dibalas 404; menekan ulang
+  ayat yang sama memperbarui catatan (200, `meta.replayed = true`); satu baris
+  `last_read` per pengguna tersinkron di semua perangkat.
+- Frontend PWA Fase 4:
+  - Sinkronisasi konten ke IndexedDB (`ihm_offline`) berdasarkan
+    `content_version` dan checksum; bila versi naik seluruh dataset diganti
+    utuh dalam satu transaksi. Offline memakai salinan perangkat dengan pesan
+    galat berbahasa Indonesia dan tombol coba lagi.
+  - Jadwal sholat dengan pemilih provinsi/kota, countdown ke waktu sholat
+    berikutnya yang tidak bergantung zona waktu perangkat, cache bulan berjalan
+    dan bulan depan (31 Desember setelah Isya tetap menuju Subuh 1 Januari),
+    pengingat puasa H-1 setelah Maghrib, badge Hijriah di semua layar.
+  - Suara adzan saat aplikasi terbuka setelah "Aktifkan Suara Adzan", sekali
+    per waktu sholat dalam jendela satu menit, tombol uji suara, dan
+    keterangan bahwa adzan tidak bersuara saat aplikasi ditutup. Berkas
+    `frontend/public/audio/adzan.wav` masih placeholder untuk diganti rekaman
+    berlisensi (PO-03).
+  - Reader Al-Qur'an per surah dan juz, pencarian ke ayat lewat hash, toggle
+    terjemah/latin/tafsir/tajwid, ukuran huruf Arab, mode gelap, audio CDN
+    dengan pesan galat dan coba lagi.
+  - Dzikir doa/Al-Ma'tsurat/tasbih, tasbih digital yang hitungannya bertahan
+    saat pindah layar dan dapat direset.
+  - Pintasan "Catat ke Yaumiyah" (FR-QRN-07, BR-04): hanya untuk peserta;
+    tombol dan tawaran tilawah disembunyikan pada tanggal halangan; ketuk dua
+    kali tidak menggandakan permintaan; halaman tilawah tidak pernah negatif;
+    kunci idempotensi dipakai ulang saat coba lagi; konflik versi memuat ulang
+    data terbaru.
+  - Preferensi perangkat (mode gelap, ukuran huruf, suara adzan, kota tamu)
+    dan hapus cache offline tanpa menghapus data server (FR-QRN-08).
+  - Service Worker tidak pernah menyimpan respons `/api/` (NetworkOnly,
+    SEC-10); audio adzan ikut precache. Logout menghapus IndexedDB, Cache
+    Storage, dan seluruh kunci `localStorage` berawalan `ihm.`.
+- `docs/api-openapi.yaml` `1.5.0-fase4`: seluruh path, parameter, skema, dan
+  respons Fase 4.
+- Pengujian: `Fase4ContentTest` (15 test, 320 assertion) untuk gerbang rilis
+  konten, kota/jadwal sholat dan fallback cache, validasi, kalender Hijriah,
+  BR-12, Al-Qur'an, dzikir, bookmark privat, dan preferensi kota; total suite
+  backend 193 test. Frontend 12 berkas / 97 test Vitest untuk logika zona
+  waktu dan adzan, Hijriah/BR-12, IndexedDB, pembersihan logout, preferensi,
+  sinkronisasi berversi, jadwal sholat, bookmark privat, dan pintasan
+  Yaumiyah.
+
+### Diketahui belum dikerjakan
+
+- Langganan push dan pengingat puasa berbasis push (FR-PRY-06/08, PRY-06/08)
+  belum diimplementasikan; PRD Bab 7 mensyaratkan spike/VAPID lebih dulu.
+  Pengingat puasa saat ini berupa banner H-1 di aplikasi setelah Maghrib.
+- Data tajwid hanya ditampilkan bila tersedia di database; impor tajwid dari
+  sumber berlisensi menunggu konfirmasi lisensi dan verifikasi 100 ayat contoh
+  (FR-QRN-09).
+- UI/UX lengkap Fase 5, pengumuman, dan permintaan data belum dikerjakan.
+- `frontend/public/audio/adzan.wav` adalah placeholder yang dihasilkan skrip
+  proyek (`frontend/scripts/make-adzan-placeholder.mjs`); ganti dengan rekaman
+  berlisensi sebelum rilis (PO-03).
+
 ## [0.3.0] - 2026-12-31
 
 Fase 3 (Yaumiyah): amalan harian peserta, target berversi, halangan, dan

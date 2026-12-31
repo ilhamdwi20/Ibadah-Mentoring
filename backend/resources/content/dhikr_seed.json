@@ -1,0 +1,278 @@
+{
+  "matsurat": [
+    {
+      "variant": "sughro",
+      "session": "pagi",
+      "order": 1,
+      "title": "Ta'awudz",
+      "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+      "translation": "Aku berlindung kepada Allah dari setan yang terkutuk.",
+      "source": "Al-Qur'an, An-Nahl: 98"
+    },
+    {
+      "variant": "sughro",
+      "session": "pagi",
+      "order": 2,
+      "title": "Ayat Kursi",
+      "quran_refs": [[2, 255]],
+      "source": "Al-Qur'an, Al-Baqarah: 255"
+    },
+    {
+      "variant": "sughro",
+      "session": "pagi",
+      "order": 3,
+      "title": "Al-Ikhlas",
+      "quran_refs": [[112, 1], [112, 2], [112, 3], [112, 4]],
+      "source": "Al-Qur'an, Al-Ikhlas: 1-4"
+    },
+    {
+      "variant": "sughro",
+      "session": "pagi",
+      "order": 4,
+      "title": "Al-Falaq",
+      "quran_refs": [[113, 1], [113, 2], [113, 3], [113, 4], [113, 5]],
+      "source": "Al-Qur'an, Al-Falaq: 1-5"
+    },
+    {
+      "variant": "sughro",
+      "session": "pagi",
+      "order": 5,
+      "title": "An-Nas",
+      "quran_refs": [[114, 1], [114, 2], [114, 3], [114, 4], [114, 5], [114, 6]],
+      "source": "Al-Qur'an, An-Nas: 1-6"
+    },
+    {
+      "variant": "sughro",
+      "session": "pagi",
+      "order": 6,
+      "title": "Dzikir pagi",
+      "arabic": "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ",
+      "translation": "Kami telah memasuki waktu pagi dan kerajaan hanya milik Allah, segala puji bagi Allah. Tidak ada Tuhan selain Allah Yang Maha Esa, tidak ada sekutu bagi-Nya. Bagi-Nya kerajaan dan pujian, dan Dia Maha Kuasa atas segala sesuatu.",
+      "source": "HR. Muslim no. 2723"
+    },
+    {
+      "variant": "sughro",
+      "session": "petang",
+      "order": 1,
+      "title": "Ta'awudz",
+      "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+      "translation": "Aku berlindung kepada Allah dari setan yang terkutuk.",
+      "source": "Al-Qur'an, An-Nahl: 98"
+    },
+    {
+      "variant": "sughro",
+      "session": "petang",
+      "order": 2,
+      "title": "Ayat Kursi",
+      "quran_refs": [[2, 255]],
+      "source": "Al-Qur'an, Al-Baqarah: 255"
+    },
+    {
+      "variant": "sughro",
+      "session": "petang",
+      "order": 3,
+      "title": "Al-Ikhlas",
+      "quran_refs": [[112, 1], [112, 2], [112, 3], [112, 4]],
+      "source": "Al-Qur'an, Al-Ikhlas: 1-4"
+    },
+    {
+      "variant": "sughro",
+      "session": "petang",
+      "order": 4,
+      "title": "Al-Falaq",
+      "quran_refs": [[113, 1], [113, 2], [113, 3], [113, 4], [113, 5]],
+      "source": "Al-Qur'an, Al-Falaq: 1-5"
+    },
+    {
+      "variant": "sughro",
+      "session": "petang",
+      "order": 5,
+      "title": "An-Nas",
+      "quran_refs": [[114, 1], [114, 2], [114, 3], [114, 4], [114, 5], [114, 6]],
+      "source": "Al-Qur'an, An-Nas: 1-6"
+    },
+    {
+      "variant": "sughro",
+      "session": "petang",
+      "order": 6,
+      "title": "Dzikir petang",
+      "arabic": "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ",
+      "translation": "Kami telah memasuki waktu petang dan kerajaan hanya milik Allah, segala puji bagi Allah. Tidak ada Tuhan selain Allah Yang Maha Esa, tidak ada sekutu bagi-Nya. Bagi-Nya kerajaan dan pujian, dan Dia Maha Kuasa atas segala sesuatu.",
+      "source": "HR. Muslim no. 2723"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 1,
+      "title": "Ta'awudz",
+      "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+      "translation": "Aku berlindung kepada Allah dari setan yang terkutuk.",
+      "source": "Al-Qur'an, An-Nahl: 98"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 2,
+      "title": "Ayat Kursi",
+      "quran_refs": [[2, 255]],
+      "source": "Al-Qur'an, Al-Baqarah: 255"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 3,
+      "title": "Al-Ikhlas",
+      "quran_refs": [[112, 1], [112, 2], [112, 3], [112, 4]],
+      "source": "Al-Qur'an, Al-Ikhlas: 1-4"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 4,
+      "title": "Al-Falaq",
+      "quran_refs": [[113, 1], [113, 2], [113, 3], [113, 4], [113, 5]],
+      "source": "Al-Qur'an, Al-Falaq: 1-5"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 5,
+      "title": "An-Nas",
+      "quran_refs": [[114, 1], [114, 2], [114, 3], [114, 4], [114, 5], [114, 6]],
+      "source": "Al-Qur'an, An-Nas: 1-6"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 6,
+      "title": "Dzikir pagi",
+      "arabic": "أَصْبَحْنَا وَأَصْبَحَ الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ",
+      "translation": "Kami telah memasuki waktu pagi dan kerajaan hanya milik Allah, segala puji bagi Allah. Tidak ada Tuhan selain Allah Yang Maha Esa, tidak ada sekutu bagi-Nya. Bagi-Nya kerajaan dan pujian, dan Dia Maha Kuasa atas segala sesuatu.",
+      "source": "HR. Muslim no. 2723"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 7,
+      "title": "Al-Baqarah 285",
+      "quran_refs": [[2, 285]],
+      "source": "Al-Qur'an, Al-Baqarah: 285"
+    },
+    {
+      "variant": "kubro",
+      "session": "pagi",
+      "order": 8,
+      "title": "Al-Baqarah 286",
+      "quran_refs": [[2, 286]],
+      "source": "Al-Qur'an, Al-Baqarah: 286"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 1,
+      "title": "Ta'awudz",
+      "arabic": "أَعُوذُ بِاللَّهِ مِنَ الشَّيْطَانِ الرَّجِيمِ",
+      "translation": "Aku berlindung kepada Allah dari setan yang terkutuk.",
+      "source": "Al-Qur'an, An-Nahl: 98"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 2,
+      "title": "Ayat Kursi",
+      "quran_refs": [[2, 255]],
+      "source": "Al-Qur'an, Al-Baqarah: 255"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 3,
+      "title": "Al-Ikhlas",
+      "quran_refs": [[112, 1], [112, 2], [112, 3], [112, 4]],
+      "source": "Al-Qur'an, Al-Ikhlas: 1-4"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 4,
+      "title": "Al-Falaq",
+      "quran_refs": [[113, 1], [113, 2], [113, 3], [113, 4], [113, 5]],
+      "source": "Al-Qur'an, Al-Falaq: 1-5"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 5,
+      "title": "An-Nas",
+      "quran_refs": [[114, 1], [114, 2], [114, 3], [114, 4], [114, 5], [114, 6]],
+      "source": "Al-Qur'an, An-Nas: 1-6"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 6,
+      "title": "Dzikir petang",
+      "arabic": "أَمْسَيْنَا وَأَمْسَى الْمُلْكُ لِلَّهِ، وَالْحَمْدُ لِلَّهِ، لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ",
+      "translation": "Kami telah memasuki waktu petang dan kerajaan hanya milik Allah, segala puji bagi Allah. Tidak ada Tuhan selain Allah Yang Maha Esa, tidak ada sekutu bagi-Nya. Bagi-Nya kerajaan dan pujian, dan Dia Maha Kuasa atas segala sesuatu.",
+      "source": "HR. Muslim no. 2723"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 7,
+      "title": "Al-Baqarah 285",
+      "quran_refs": [[2, 285]],
+      "source": "Al-Qur'an, Al-Baqarah: 285"
+    },
+    {
+      "variant": "kubro",
+      "session": "petang",
+      "order": 8,
+      "title": "Al-Baqarah 286",
+      "quran_refs": [[2, 286]],
+      "source": "Al-Qur'an, Al-Baqarah: 286"
+    }
+  ],
+  "tasbih": [
+    {
+      "variant": "setelah-shalat",
+      "order": 1,
+      "title": "Subhanallah (33x)",
+      "arabic": "سُبْحَانَ اللَّهِ",
+      "translation": "Maha Suci Allah.",
+      "source": "HR. Bukhari no. 6318; HR. Muslim no. 595"
+    },
+    {
+      "variant": "setelah-shalat",
+      "order": 2,
+      "title": "Alhamdulillah (33x)",
+      "arabic": "الْحَمْدُ لِلَّهِ",
+      "translation": "Segala puji bagi Allah.",
+      "source": "HR. Bukhari no. 6318; HR. Muslim no. 595"
+    },
+    {
+      "variant": "setelah-shalat",
+      "order": 3,
+      "title": "Allahu Akbar (33x)",
+      "arabic": "اللَّهُ أَكْبَرُ",
+      "translation": "Allah Maha Besar.",
+      "source": "HR. Bukhari no. 6318; HR. Muslim no. 595"
+    },
+    {
+      "variant": "harian",
+      "order": 4,
+      "title": "La ilaha illallah wahdahu (100x)",
+      "arabic": "لَا إِلَٰهَ إِلَّا اللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ الْمُلْكُ وَلَهُ الْحَمْدُ وَهُوَ عَلَى كُلِّ شَيْءٍ قَدِيرٌ",
+      "translation": "Tidak ada Tuhan selain Allah Yang Maha Esa, tidak ada sekutu bagi-Nya. Bagi-Nya kerajaan dan pujian, dan Dia Maha Kuasa atas segala sesuatu.",
+      "source": "HR. Bukhari no. 3293; HR. Muslim no. 2691"
+    },
+    {
+      "variant": "harian",
+      "order": 5,
+      "title": "Sayyidul Istighfar",
+      "arabic": "اللَّهُمَّ أَنْتَ رَبِّي لَا إِلَٰهَ إِلَّا أَنْتَ، خَلَقْتَنِي وَأَنَا عَبْدُكَ، وَأَنَا عَلَى عَهْدِكَ وَوَعْدِكَ مَا اسْتَطَعْتُ، أَعُوذُ بِكَ مِنْ شَرِّ مَا صَنَعْتُ، أَبُوءُ لَكَ بِنِعْمَتِكَ عَلَيَّ، وَأَبُوءُ بِذَنْبِي فَاغْفِرْ لِي فَإِنَّهُ لَا يَغْفِرُ الذُّنُوبَ إِلَّا أَنْتَ",
+      "translation": "Ya Allah, Engkau adalah Tuhanku, tidak ada Tuhan selain Engkau. Engkau menciptakanku dan aku adalah hamba-Mu. Aku berusaha menepati perjanjian dan janjiku kepada-Mu sebatas kemampuanku. Aku berlindung kepada-Mu dari keburukan yang kulakukan. Aku mengakui nikmat-Mu atasku dan mengakui dosaku, maka ampunilah aku. Sesungguhnya tidak ada yang dapat mengampuni dosa selain Engkau.",
+      "source": "HR. Bukhari no. 6306"
+    }
+  ]
+}

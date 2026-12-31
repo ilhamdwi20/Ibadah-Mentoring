@@ -5,7 +5,8 @@ import { fileURLToPath, URL } from 'node:url'
 
 // Fase 1 - Fondasi: kerangka PWA. Manifest dan Service Worker disiapkan di sini
 // supaya pemasangan ke Home Screen dan cache app shell sudah benar sejak awal.
-// Konten ibadah offline (IndexedDB) menyusul di Fase 4.
+// Fase 4: app shell + audio adzan di-precache; semua /api/ NetworkOnly (SEC-10);
+// konten ibadah offline disimpan di IndexedDB oleh aplikasi (bukan Cache Storage).
 export default defineConfig({
   plugins: [
     vue(),
@@ -27,13 +28,15 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2,wav,mp3}'],
         navigateFallback: '/index.html',
-        // SEC-10: respons privat tidak boleh masuk Cache Storage.
+        // SEC-10: respons privat tidak boleh masuk Cache Storage. Semua panggilan
+        // /api/ (termasuk jadwal sholat, kalender, Al-Qur'an, dzikir, bookmark)
+        // selalu lewat jaringan dan tidak pernah di-cache Service Worker.
         navigateFallbackDenylist: [/^\/api\//],
         runtimeCaching: [
           {
-            urlPattern: /^https?:\/\/.*\/api\/v1\/(me|admin|auth|mentoring|yaumiyah)/,
+            urlPattern: /\/api\//,
             handler: 'NetworkOnly',
           },
         ],

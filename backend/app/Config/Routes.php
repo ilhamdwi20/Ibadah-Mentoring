@@ -22,6 +22,16 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
     $routes->get('auth/csrf', 'AuthController::csrf');
     $routes->post('auth/login', 'AuthController::login', ['filter' => 'csrfapi']);
 
+    // --- Publik: jadwal sholat, kalender, Al-Qur'an, dzikir (Fase 4) ---------
+    $routes->get('cities', 'PrayerController::cities');
+    $routes->get('prayer-schedules', 'PrayerController::schedules');
+    $routes->get('calendar/hijri', 'CalendarController::hijri');
+    $routes->get('calendar/fasting', 'CalendarController::fasting');
+    $routes->get('quran/surahs', 'QuranController::surahs');
+    $routes->get('quran/surahs/(:segment)', 'QuranController::surah/$1');
+    $routes->get('quran/juz/(:segment)', 'QuranController::juz/$1');
+    $routes->get('content/dhikr', 'ContentController::dhikr');
+
     // --- Wajib login, boleh diakses saat must_change_password = 1 ------------
     $routes->group('', ['filter' => 'auth'], static function (RouteCollection $routes): void {
         $routes->get('me', 'MeController::show');
@@ -33,6 +43,17 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
     });
 
     // --- Wajib login dan sudah ganti password --------------------------------
+    $routes->group('', ['filter' => ['auth', 'mustchangepassword', 'csrfapi']], static function (RouteCollection $routes): void {
+        // FR-PRY-02: preferensi kota jadwal sholat milik pengguna login.
+        $routes->put('me/prayer-preference', 'MeController::prayerPreference');
+
+        // FR-QRN-06: bookmark dan terakhir dibaca privat.
+        $routes->get('bookmarks', 'BookmarkController::index');
+        $routes->post('bookmarks', 'BookmarkController::store');
+        $routes->put('bookmarks/last-read', 'BookmarkController::lastRead');
+        $routes->delete('bookmarks/(:num)', 'BookmarkController::destroy/$1');
+    });
+
     $routes->group('', ['filter' => ['auth', 'mustchangepassword']], static function (RouteCollection $routes): void {
         $routes->get('admin/my-groups', 'Admin\GroupsController::myGroups');
 

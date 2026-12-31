@@ -107,6 +107,62 @@ button {
   color: var(--text-secondary);
 }
 
+/* Teks Arab: ukuran mengikuti preferensi --arabic-font-size (FR-QRN-08). */
+.arabic {
+  margin: 0;
+  font-family: "Scheherazade New", "Amiri", "Noto Naskh Arabic", "Traditional Arabic", serif;
+  font-size: var(--arabic-font-size);
+  line-height: 2;
+  direction: rtl;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.notice {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: var(--radius-field);
+  background: var(--surface-secondary-button);
+  color: var(--text-primary);
+  font-size: 0.9375rem;
+}
+
+.notice--error {
+  border-left: 4px solid #d93025;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--surface-field-border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-card);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--accent-primary);
+  background: var(--accent-primary);
+  color: var(--text-inverse);
+}
+
+.chip:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

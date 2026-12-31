@@ -63,6 +63,30 @@ abstract class BaseApiController extends BaseController
     }
 
     /**
+     * Convert a service result array (Fase 2-4 style) into an API response.
+     *
+     * @param array<string, mixed> $result
+     */
+    protected function respondService(array $result, int $successStatus = 200): ResponseInterface
+    {
+        if (! ($result['ok'] ?? false)) {
+            return $this->fail(
+                (string) ($result['error'] ?? 'ERROR'),
+                (string) ($result['message'] ?? 'Permintaan tidak dapat diproses.'),
+                (int) ($result['status'] ?? 400),
+                $result['fields'] ?? [],
+                $result['data'] ?? null
+            );
+        }
+
+        return $this->ok(
+            $result['data'] ?? null,
+            $result['meta'] ?? [],
+            (int) ($result['status'] ?? $successStatus)
+        );
+    }
+
+    /**
      * Read the JSON body as an associative array, or an empty array.
      *
      * @return array<string, mixed>

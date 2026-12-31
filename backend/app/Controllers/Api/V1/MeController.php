@@ -4,6 +4,7 @@ namespace App\Controllers\Api\V1;
 
 use App\Models\UserModel;
 use App\Services\ConsentService;
+use App\Services\PrayerPreferenceService;
 use CodeIgniter\HTTP\ResponseInterface;
 
 /**
@@ -35,7 +36,24 @@ class MeController extends BaseApiController
                 'exact_percentage' => $consents->isGranted((int) $user['id'], 'exact_percentage'),
             ],
             'privacy_notice_version' => $consents->currentPrivacyNotice()['version'] ?? null,
+            'prayer_preference'      => (new PrayerPreferenceService())->get((int) $user['id']),
         ]);
+    }
+
+    /**
+     * PUT /api/v1/me/prayer-preference (FR-PRY-02)
+     *
+     * Body: { "city": "<kode kota>" }
+     */
+    public function prayerPreference(): ResponseInterface
+    {
+        $user = $this->user();
+
+        if ($user === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        return $this->respondService((new PrayerPreferenceService())->set($user, $this->payload()));
     }
 
     /**

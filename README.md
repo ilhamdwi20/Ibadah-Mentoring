@@ -3,7 +3,7 @@
 Platform ibadah harian dan monitoring mentoring untuk mahasiswa berumur 18 tahun ke atas.
 Website responsif berbasis PWA di atas REST API.
 
-Status: Fase 1 (Fondasi), Fase 2 (Mentoring, API), dan Fase 3 (Yaumiyah, API) selesai (PRD v1.1). Fase 4-5 belum dikerjakan.
+Status: Fase 1 (Fondasi), Fase 2 (Mentoring), Fase 3 (Yaumiyah), dan Fase 4 (Ibadah & PWA) selesai (PRD v1.1). Fase 5 (penyempurnaan UI/UX) belum dikerjakan.
 
 ## Fitur utama
 
@@ -120,6 +120,63 @@ Catatan Fase 3: endpoint yaumiyah mencakup `GET/PUT /api/v1/yaumiyah/targets`,
 `GET /api/v1/mentoring/reports/yaumiyah?format=json|xlsx|pdf` (hanya periode
 Final). Kontrak rinci ada di `docs/api-openapi.yaml` (`1.4.0-fase3`).
 
+#### Konten ibadah dan PWA (Fase 4)
+
+Jadwal sholat, kalender Hijriah, Al-Qur'an, dan dzikir disajikan dari database
+server sendiri. EQuran.id dipakai saat impor (teks Al-Qur'an, terjemah Kemenag
+RI, jadwal sholat) dan AlQuran.cloud untuk pemetaan juz; aplikasi yang berjalan
+tidak memanggil penyedia tersebut untuk konten. Setiap dataset dicatat di
+`content_versions` beserta checksum SHA-256 dan referensi sumber, lisensi,
+tashih, serta verifikator (FR-CNT-01).
+
+Siapkan data awal setelah `php spark migrate`:
+
+```bash
+# Impor kota, Al-Qur'an, doa, Al-Ma'tsurat, dan tasbih.
+# --verified-by, --tashih-ref, dan --license-ref wajib (gerbang rilis konten).
+php spark ihm:import-content --dataset all \
+  --verified-by "Nama Verifikator" \
+  --tashih-ref "Nomor tashih/konfirmasi" \
+  --license-ref "Dasar izin penggunaan data" \
+  --version 2026.12.1
+
+# Opsional: isi cache jadwal sholat bulan ini dan bulan depan untuk semua kota.
+php spark ihm:sync-prayer-schedules
+
+# Atau satu bulan/kota tertentu (kode kota diambil dari GET /api/v1/cities):
+php spark ihm:sync-prayer-schedules --month 2026-12 --city c950c3611e470
+```
+
+`quran` harus diimpor sebelum `dhikr` karena sebagian butir Al-Ma'tsurat merujuk
+ayat. `--dataset cities|quran|dhikr` dapat dijalankan terpisah;
+`--without-tafsir` dan `--without-doa` melewati data opsional dari EQuran.id.
+
+Endpoint publik Fase 4: `GET /api/v1/cities`,
+`GET /api/v1/prayer-schedules?city=kode&month=YYYY-MM`,
+`GET /api/v1/calendar/hijri`, `GET /api/v1/calendar/fasting`,
+`GET /api/v1/quran/surahs`, `GET /api/v1/quran/surahs/{id}`,
+`GET /api/v1/quran/juz/{n}`, `GET /api/v1/content/dhikr?type=`,
+dan `GET /api/v1/meta/version`. Endpoint login:
+`PUT /api/v1/me/prayer-preference`, `GET/POST /api/v1/bookmarks`,
+`PUT /api/v1/bookmarks/last-read`, dan `DELETE /api/v1/bookmarks/{id}`.
+Kontrak rinci ada di `docs/api-openapi.yaml` (`1.5.0-fase4`).
+
+Frontend menyediakan layar `/ibadah` (jadwal sholat, countdown, adzan saat
+aplikasi terbuka, Hijriah, pengingat puasa), `/ibadah/quran` (per surah dan per
+juz, bookmark privat), dan `/ibadah/dzikir` (doa, Al-Ma'tsurat Sughro/Kubro
+pagi/petang, tasbih, pintasan "Catat ke Yaumiyah"). Salinan offline disimpan di
+IndexedDB atas nama `ihm_offline` dan diganti utuh bila `content_version` naik;
+cache offline dapat dihapus dari layar Ibadah tanpa menghapus data server.
+
+Catatan Fase 4: langganan push dan pengingat puasa berbasis push
+(FR-PRY-06/08) belum diimplementasikan karena memerlukan spike/VAPID sesuai
+PRD Bab 7; pengingat puasa saat ini berupa banner H-1 di aplikasi setelah
+Maghrib. Tajwid hanya ditampilkan bila datanya tersedia di server; impor
+tajwid menunggu konfirmasi lisensi dan verifikasi 100 ayat contoh. Berkas
+`frontend/public/audio/adzan.wav` masih placeholder untuk diganti rekaman
+berlisensi (PO-03). Catatan atribusi "EQuran.id (teks Kemenag RI) · AlQuran.cloud
+(peta juz)" tampil di layar Al-Qur'an.
+
 ### Frontend
 
 ```bash
@@ -156,7 +213,7 @@ repositori ke path ASCII atau salin `frontend` ke path ASCII untuk membangun.
   mengirim `X-Forwarded-Proto`, daftarkan IP-nya di
   `Config\App::$proxyIPs` agar `isSecure()` membacanya.
 
-Status: Fase 1 (Fondasi), Fase 2 (Mentoring, API), dan Fase 3 (Yaumiyah, API) selesai. Fase 4-5 belum dikerjakan.
+Status: Fase 1 (Fondasi), Fase 2 (Mentoring), Fase 3 (Yaumiyah), dan Fase 4 (Ibadah & PWA) selesai. Fase 5 belum dikerjakan.
 
 ### Dokumentasi
 

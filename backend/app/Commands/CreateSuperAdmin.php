@@ -14,7 +14,7 @@ use CodeIgniter\CLI\CLI;
  * This is deliberately a server command, not an API endpoint: there is no
  * public registration and the first account cannot be created over HTTP.
  *
- *   php spark ihm:create-superadmin --username=admin --name="Nama Admin" --password=...
+ *   php spark ihm:create-superadmin --username admin --name "Nama Admin" --password ...
  *
  * Without --password a random one is generated and printed once.
  */

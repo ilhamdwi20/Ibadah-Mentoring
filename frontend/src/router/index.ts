@@ -2,11 +2,14 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 /**
- * Rute Fase 1.
+ * Rute aplikasi.
  *
  * FR-AUTH-03: selama must_change_password aktif, semua rute privat dialihkan
  * ke layar ganti password. Rute admin memerlukan peran admin atau super admin
  * (PRD Bab 3); pemeriksaan objek tetap di server (SEC-02).
+ *
+ * Fase 4: layar ibadah (jadwal sholat, Al-Qur'an, dzikir) publik sehingga
+ * tamu dapat membaca tanpa akun (FR-PRY-02, FR-QRN-05).
  */
 const router = createRouter({
   history: createWebHistory(),
@@ -40,6 +43,36 @@ const router = createRouter({
       name: 'admin-users',
       component: () => import('@/views/AdminUsersView.vue'),
       meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/ibadah',
+      name: 'ibadah',
+      component: () => import('@/views/PrayerView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/ibadah/quran',
+      name: 'quran-index',
+      component: () => import('@/views/QuranIndexView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/ibadah/quran/surah/:nomor(\\d+)',
+      name: 'quran-surah',
+      component: () => import('@/views/QuranReaderView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/ibadah/quran/juz/:juz(\\d+)',
+      name: 'quran-juz',
+      component: () => import('@/views/QuranReaderView.vue'),
+      meta: { public: true },
+    },
+    {
+      path: '/ibadah/dzikir',
+      name: 'dzikir',
+      component: () => import('@/views/DhikrView.vue'),
+      meta: { public: true },
     },
     {
       path: '/:pathMatch(.*)*',

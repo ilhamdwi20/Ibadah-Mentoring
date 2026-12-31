@@ -135,6 +135,34 @@ describe('auth store', () => {
     expect(auth.user).toBeNull()
   })
 
+  it('clears local offline data on logout even if the request fails (SEC-10)', async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: { user: makeUser(), token: null } })
+    mockedApi.get.mockResolvedValueOnce({
+      data: {
+        user: makeUser(),
+        consents: { privacy: true, halangan: false, exact_percentage: false },
+        privacy_notice_version: '1.0',
+      },
+    })
+
+    const auth = useAuthStore()
+    await auth.login('budi', 'password123')
+
+    localStorage.setItem('ihm.prefs', '{"darkMode":true}')
+    localStorage.setItem('ihm.tasbih', '{"counts":{"1":3}}')
+    localStorage.setItem('data-aplikasi-lain', 'tetap')
+
+    mockedApi.post.mockRejectedValueOnce(new Error('network'))
+
+    await auth.logout()
+
+    expect(auth.isAuthenticated).toBe(false)
+    expect(localStorage.getItem('ihm.prefs')).toBeNull()
+    expect(localStorage.getItem('ihm.tasbih')).toBeNull()
+    expect(localStorage.getItem('data-aplikasi-lain')).toBe('tetap')
+    localStorage.removeItem('data-aplikasi-lain')
+  })
+
   it('ends the local session after a password change (tokens are revoked)', async () => {
     mockedApi.post.mockResolvedValueOnce({ data: { user: makeUser(), token: null } })
     mockedApi.get.mockResolvedValueOnce({

@@ -32,6 +32,7 @@ export interface MePayload {
   user: User
   consents: Consents
   privacy_notice_version: string | null
+  prayer_preference?: import('./ibadah').City | null
 }
 
 export interface Group {

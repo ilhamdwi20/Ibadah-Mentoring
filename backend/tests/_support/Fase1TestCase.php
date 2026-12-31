@@ -163,6 +163,94 @@ abstract class Fase1TestCase extends CIUnitTestCase
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )',
+            // --- Fase 4: konten ibadah --------------------------------------
+            'CREATE TABLE IF NOT EXISTS cities (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                code TEXT NOT NULL UNIQUE,
+                province TEXT NOT NULL,
+                name TEXT NOT NULL,
+                timezone TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
+            'CREATE TABLE IF NOT EXISTS prayer_schedules_cache (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                city_id INTEGER NOT NULL,
+                date TEXT NOT NULL,
+                imsak TEXT NULL,
+                fajr TEXT NULL,
+                sunrise TEXT NULL,
+                dhuhr TEXT NULL,
+                asr TEXT NULL,
+                maghrib TEXT NULL,
+                isha TEXT NULL,
+                source TEXT NOT NULL DEFAULT "",
+                fetched_at TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (city_id, date)
+            )',
+            'CREATE TABLE IF NOT EXISTS prayer_preferences (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL UNIQUE,
+                city_id INTEGER NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
+            'CREATE TABLE IF NOT EXISTS quran_surahs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nomor INTEGER NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                arabic_name TEXT NULL,
+                translation TEXT NULL,
+                ayah_count INTEGER NOT NULL DEFAULT 0,
+                revelation TEXT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
+            'CREATE TABLE IF NOT EXISTS quran_ayahs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                surah_id INTEGER NOT NULL,
+                surah INTEGER NOT NULL,
+                ayah INTEGER NOT NULL,
+                text_arabic TEXT NOT NULL,
+                text_translation TEXT NOT NULL,
+                juz INTEGER NULL,
+                page INTEGER NULL,
+                tajwid TEXT NULL,
+                latin TEXT NULL,
+                tafsir TEXT NULL,
+                audio_url TEXT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (surah, ayah)
+            )',
+            'CREATE TABLE IF NOT EXISTS dhikr_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                type TEXT NOT NULL,
+                variant TEXT NULL,
+                session TEXT NULL,
+                "order" INTEGER NOT NULL DEFAULT 0,
+                title TEXT NULL,
+                text_arabic TEXT NULL,
+                text_translation TEXT NULL,
+                hadith_source TEXT NULL,
+                verified_by TEXT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
+            'CREATE TABLE IF NOT EXISTS user_bookmarks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                ayah_id INTEGER NULL,
+                type TEXT NOT NULL DEFAULT "bookmark",
+                surah INTEGER NULL,
+                ayah INTEGER NULL,
+                note TEXT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (user_id, ayah_id, type)
+            )',
             // --- Fase 2: mentoring -------------------------------------------
             'CREATE TABLE IF NOT EXISTS cycles (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -314,6 +402,13 @@ abstract class Fase1TestCase extends CIUnitTestCase
 
         foreach ([
             'audit_logs',
+            'user_bookmarks',
+            'dhikr_items',
+            'quran_ayahs',
+            'quran_surahs',
+            'prayer_preferences',
+            'prayer_schedules_cache',
+            'cities',
             'yaumiyah_targets',
             'yaumiyah_daily_logs',
             'tilawah_entries',
