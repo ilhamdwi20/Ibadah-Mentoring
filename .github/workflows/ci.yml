@@ -49,6 +49,9 @@ jobs:
         working-directory: backend
         run: vendor/bin/phpunit --no-coverage
 
+      - name: Pastikan expose_php mati (SEC-01: jangan bocorkan versi PHP)
+        run: php -r "exit(filter_var(ini_get('expose_php'), FILTER_VALIDATE_BOOLEAN) ? 1 : 0);" || (echo "expose_php masih aktif; set expose_php = Off di php.ini" && exit 1)
+
       - name: Verifikasi migrasi MySQL 8
         working-directory: backend
         run: |

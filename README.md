@@ -101,6 +101,19 @@ Catatan: `npm run build` di frontend gagal bila path proyek mengandung karakter
 non-ASCII (lihat [frontend/BUILD-NOTE.md](frontend/BUILD-NOTE.md)). Pindahkan
 repositori ke path ASCII atau salin `frontend` ke path ASCII untuk membangun.
 
+### Pengaturan produksi untuk keamanan (SEC-01, SEC-05)
+
+- `CI_ENVIRONMENT = production` — `Config\App` lalu otomatis memaksa HTTPS
+  (`forceGlobalSecureRequests`) dan mengirim HSTS.
+- `app.baseURL = 'https://domain-anda/'` di `.env`.
+- `expose_php = Off` di `php.ini`. Tanpa ini PHP mengirim header
+  `X-Powered-By: PHP/...` yang membocorkan versi; `removeHeader()` di filter
+  tidak cukup karena header itu ditambahkan PHP saat mengirim respons. CI
+  memeriksa nilainya.
+- Letakkan backend di belakang reverse proxy bersertifikat TLS. Jika proxy
+  mengirim `X-Forwarded-Proto`, daftarkan IP-nya di
+  `Config\App::$proxyIPs` agar `isSecure()` membacanya.
+
 Status: Fase 1 (Fondasi) selesai. Fase 2-5 belum dikerjakan.
 
 ### Dokumentasi

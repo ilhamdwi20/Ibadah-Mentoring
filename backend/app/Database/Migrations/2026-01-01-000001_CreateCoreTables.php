@@ -212,6 +212,16 @@ class CreateCoreTables extends Migration
             CONSTRAINT `audit_logs_actor_fk` FOREIGN KEY (`actor_id`)
                 REFERENCES `users` (`id`) ON DELETE RESTRICT ON UPDATE RESTRICT
         ) ' . $this->options());
+
+        // Penegakan di tingkat basis data, bukan hanya konvensi kode: baris
+        // audit log tidak boleh diubah atau dihapus lewat jalur mana pun.
+        $this->db->query('CREATE TRIGGER `audit_logs_no_update` BEFORE UPDATE ON `audit_logs`
+            FOR EACH ROW SIGNAL SQLSTATE \'45000\'
+            SET MESSAGE_TEXT = \'audit_logs bersifat append-only (SEC-11): baris tidak boleh diubah\'');
+
+        $this->db->query('CREATE TRIGGER `audit_logs_no_delete` BEFORE DELETE ON `audit_logs`
+            FOR EACH ROW SIGNAL SQLSTATE \'45000\'
+            SET MESSAGE_TEXT = \'audit_logs bersifat append-only (SEC-11): baris tidak boleh dihapus\'');
     }
 
     private function createPrivacyNotices(): void

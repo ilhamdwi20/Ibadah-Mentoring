@@ -15,6 +15,9 @@ class App extends BaseConfig
      * WITH a trailing slash:
      *
      * E.g., http://example.com/
+     *
+     * SEC-01: produksi memakai https. Bisa ditimpa lewat .env
+     * (`app.baseURL = 'https://domain-anda/'`).
      */
     public string $baseURL = 'http://localhost:8080/';
 
@@ -156,8 +159,25 @@ class App extends BaseConfig
      * made via a secure connection (HTTPS). If the incoming request is not
      * secure, the user will be redirected to a secure version of the page
      * and the HTTP Strict Transport Security (HSTS) header will be set.
+     *
+     * SEC-01: aktif otomatis di produksi. Di development tetap false supaya
+     * `php spark serve` di http://localhost tidak terpaksa redirect.
      */
     public bool $forceGlobalSecureRequests = false;
+
+    /**
+     * SEC-01: dipanggil saat boot agar produksi selalu memaksa HTTPS walau
+     * nilainya di file ini tertinggal false. Bisa dimatikan lewat .env
+     * (`app.forceGlobalSecureRequests = false`) bila suatu saat perlu.
+     */
+    public function __construct()
+    {
+        parent::__construct();
+
+        if (ENVIRONMENT === 'production') {
+            $this->forceGlobalSecureRequests = true;
+        }
+    }
 
     /**
      * --------------------------------------------------------------------------

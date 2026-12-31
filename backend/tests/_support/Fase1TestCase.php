@@ -149,8 +149,7 @@ abstract class Fase1TestCase extends CIUnitTestCase
                 ip TEXT NOT NULL,
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
-            )',
-            'CREATE TABLE IF NOT EXISTS content_versions (
+            )',            'CREATE TABLE IF NOT EXISTS content_versions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 dataset TEXT NOT NULL UNIQUE,
                 version TEXT NOT NULL,
@@ -169,11 +168,28 @@ abstract class Fase1TestCase extends CIUnitTestCase
         foreach ($statements as $sql) {
             $db->query($sql);
         }
+
+        // SEC-11: cermin trigger MySQL yang membuat audit_logs append-only.
+        // Dijalankan terpisah karena SQLite tidak mendukung IF NOT EXISTS
+        // untuk trigger.
+        $db->query('DROP TRIGGER IF EXISTS audit_logs_no_update');
+        $db->query('DROP TRIGGER IF EXISTS audit_logs_no_delete');
+
+        $db->query("CREATE TRIGGER audit_logs_no_update BEFORE UPDATE ON audit_logs
+            BEGIN SELECT RAISE(ABORT, 'audit_logs bersifat append-only (SEC-11): baris tidak boleh diubah'); END");
+
+        $db->query("CREATE TRIGGER audit_logs_no_delete BEFORE DELETE ON audit_logs
+            BEGIN SELECT RAISE(ABORT, 'audit_logs bersifat append-only (SEC-11): baris tidak boleh dihapus'); END");
     }
 
     private function truncateAll(): void
     {
         $db = db_connect();
+
+        // Trigger append-only harus dilepas lebih dulu; kalau tidak,
+        // DELETE FROM audit_logs ditolak oleh trigger itu sendiri.
+        $db->query('DROP TRIGGER IF EXISTS audit_logs_no_update');
+        $db->query('DROP TRIGGER IF EXISTS audit_logs_no_delete');
 
         foreach ([
             'audit_logs',
@@ -191,6 +207,12 @@ abstract class Fase1TestCase extends CIUnitTestCase
             $db->query('DELETE FROM ' . $table);
             $db->query('DELETE FROM sqlite_sequence WHERE name = ?', [$table]);
         }
+
+        $db->query("CREATE TRIGGER audit_logs_no_update BEFORE UPDATE ON audit_logs
+            BEGIN SELECT RAISE(ABORT, 'audit_logs bersifat append-only (SEC-11): baris tidak boleh diubah'); END");
+
+        $db->query("CREATE TRIGGER audit_logs_no_delete BEFORE DELETE ON audit_logs
+            BEGIN SELECT RAISE(ABORT, 'audit_logs bersifat append-only (SEC-11): baris tidak boleh dihapus'); END");
     }
 
     /**

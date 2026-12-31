@@ -36,7 +36,7 @@ RBAC dan scoping kelompok, audit log.
 - Audit log append-only (SEC-11): hanya operasi sisip, tanpa rute ubah atau hapus.
 - Pengaturan aplikasi berversi dengan `effective_from` (FR-PRY-05, BR-18).
 - Perintah server `ihm:create-superadmin` untuk akun pertama (bukan lewat API publik).
-- Pengujian: 88 unit test PHPUnit untuk aturan bisnis dan otorisasi Fase 1.
+- Pengujian: 104 unit test PHPUnit untuk aturan bisnis dan otorisasi Fase 1.
 - Frontend Vue 3, Vite, TypeScript, Vue Router, Pinia, `vite-plugin-pwa`: klien
   REST dengan amplop galat dan penanganan CSRF, store sesi, layar masuk, ganti
   password, pemberitahuan privasi, daftar peserta, serta token desain Apple-style
@@ -62,6 +62,21 @@ RBAC dan scoping kelompok, audit log.
 - SEC-03: daftar putih field; `role`, `must_change_password`, `deactivated_at`
   tidak pernah diterima dari klien.
 - SEC-04: cookie `Secure`, `HttpOnly`, `SameSite=Lax` dan token anti-CSRF.
+- SEC-01: HTTPS dipaksa di produksi (`Config\App` menimpa
+  `forceGlobalSecureRequests` saat `ENVIRONMENT === 'production'`), HSTS dikirim
+  hanya di atas HTTPS.
+- SEC-05: header keamanan global lewat filter `securityheaders`
+  (`Content-Security-Policy` dengan `default-src 'none'`, `X-Content-Type-Options`,
+  `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy`,
+  `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy`). Dipasang di
+  fase `before` karena CI4 melewati filter `after` ketika filter `before`
+  mengembalikan respons, sehingga respons 401/403/404 juga mendapat header.
 - SEC-07: netralisasi formula Excel dan batas ukuran impor menyusul Fase 2.
 - SEC-08: `qr_secret` disimpan `VARBINARY(64)` dan tidak pernah dikirim ke klien.
-- SEC-11: audit log append-only.
+- SEC-11: audit log append-only, ditegakkan di tingkat basis data dengan trigger
+  MySQL `audit_logs_no_update` dan `audit_logs_no_delete` (SQLSTATE 45000),
+  bukan hanya konvensi kode.
+- FR-AUTH-02: penghitung login menormalkan username ke huruf kecil, sehingga
+  mengacak kapitalisasi tidak lagi bisa melewati pembatasan 5 per 15 menit.
+  Pencarian `findByUsername` juga tidak lagi peka huruf besar kecil, sehingga
+  masuk dengan `ADMIN` tetap menemukan akun `admin`.

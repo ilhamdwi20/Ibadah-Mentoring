@@ -59,7 +59,17 @@ class UserModel extends Model
 
     public function findByUsername(string $username): ?array
     {
-        return $this->where('username', $username)->first();
+        // Username disimpan persis seperti yang dibuat admin, bisa huruf besar.
+        // MySQL membandingkan tanpa memandang huruf besar kecil (utf8mb4_unicode_ci),
+        // SQLite tidak, jadi di sini dicari persis dulu lalu huruf kecil sebagai
+        // cadangan. Dengan begitu perilaku kedua basis data sama.
+        $exact = $this->where('username', $username)->first();
+
+        if ($exact !== null) {
+            return $exact;
+        }
+
+        return $this->where('username', mb_strtolower(trim($username), 'UTF-8'))->first();
     }
 
     public function isActive(array $user): bool

@@ -47,3 +47,14 @@ Options -Indexes
 # Disable server signature start
 ServerSignature Off
 # Disable server signature end
+
+# Jangan bocorkan versi PHP lewat header X-Powered-By.
+<IfModule mod_php.c>
+	php_flag expose_php Off
+</IfModule>
+<IfModule mod_php7.c>
+	php_flag expose_php Off
+</IfModule>
+<IfModule mod_php8.c>
+	php_flag expose_php Off
+</IfModule>

@@ -89,4 +89,8 @@ Indeks: `(username, created_at)`, `(ip, created_at)`.
 - **Komponen yaumiyah** boleh `NULL`, bukan 0 (BR-21). `halangan_periods.end_date` boleh `NULL` (periode berjalan).
 - **`row_version`** pada `yaumiyah_daily_logs` dipakai untuk `PATCH` optimistis; konflik dibalas 409 (FR-YMY-09).
 - **`idempotency_key`** pada `tilawah_entries` membuat ulang permintaan aman (FR-YMY-09).
-- **`audit_logs`** append-only: hanya ada operasi sisip, tidak ada rute ubah atau hapus (SEC-11).
+- **`audit_logs`** append-only (SEC-11): tidak ada rute ubah atau hapus, dan ketiga migrasi memasang trigger MySQL
+  `audit_logs_no_update` / `audit_logs_no_delete` yang menolak `UPDATE` dan `DELETE` dengan `SQLSTATE 45000`.
+  Test SQLite memasang trigger yang sama sebagai cermin.
+- **`login_attempts.username`** disimpan dalam bentuk huruf kecil (`AuthService::normaliseUsername`).
+  Tanpa itu, `budi` / `Budi` / `BUDI` akan menjadi penghitung terpisah dan pembatasan FR-AUTH-02 bisa dilewati.

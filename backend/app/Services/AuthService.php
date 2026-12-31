@@ -173,6 +173,11 @@ final class AuthService
 
     /**
      * FR-AUTH-02: 5 failures in 15 minutes per account, 100 per IP.
+     *
+     * Username dibandingkan tanpa memandang huruf besar kecil, dan
+     * `login_attempts.username` menyimpan bentuk yang sudah dinormalkan.
+     * Tanpa ini, penyerang bisa mengacak kapitalisasi ("budi", "Budi",
+     * "BUDI") untuk mendapat penghitung baru dan melewati pembatasan.
      */
     public function isThrottled(string $username, string $ip): bool
     {
@@ -182,7 +187,7 @@ final class AuthService
         );
 
         $byAccount = $this->db->table('login_attempts')
-            ->where('username', $username)
+            ->where('username', self::normaliseUsername($username))
             ->where('created_at >', $since)
             ->countAllResults();
 
@@ -203,7 +208,7 @@ final class AuthService
         $now = TimeService::toStorage(TimeService::now());
 
         $this->db->table('login_attempts')->insert([
-            'username'   => $username,
+            'username'   => self::normaliseUsername($username),
             'ip'         => $ip,
             'created_at' => $now,
             'updated_at' => $now,
@@ -212,7 +217,15 @@ final class AuthService
 
     public function clearFailures(string $username, string $ip): void
     {
-        $this->db->table('login_attempts')->where('username', $username)->delete();
+        $this->db->table('login_attempts')->where('username', self::normaliseUsername($username))->delete();
         $this->db->table('login_attempts')->where('ip', $ip)->delete();
+    }
+
+    /**
+     * Bentuk kanonik username untuk pencatatan percobaan login.
+     */
+    public static function normaliseUsername(string $username): string
+    {
+        return mb_strtolower(trim($username), 'UTF-8');
     }
 }

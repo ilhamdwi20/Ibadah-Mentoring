@@ -33,6 +33,7 @@ class Filters extends BaseConfig
         'mustchangepassword' => \App\Filters\MustChangePasswordFilter::class,
         'role'              => \App\Filters\RoleFilter::class,
         'csrfapi'           => \App\Filters\CsrfApiFilter::class,
+        'securityheaders'   => \App\Filters\SecurityHeadersFilter::class,
     ];
 
     /**
@@ -45,10 +46,17 @@ class Filters extends BaseConfig
             // 'honeypot',
             // 'csrf',
             // 'invalidchars',
+            // SEC-01 dan SEC-05: dijalankan paling awal. CI4 melewati filter
+            // "after" bila ada filter "before" yang mengembalikan respons,
+            // jadi header harus sudah terpasang sebelum AuthFilter bisa
+            // membalas 401.
+            'securityheaders',
         ],
         'after' => [
             // 'honeypot',
-            // 'secureheaders',
+            // SEC-01 dan SEC-05: dijalankan global supaya respons galat yang
+            // dibuat filter lain (401, 403, 422) juga mendapat header.
+            'securityheaders',
         ],
     ];
 
