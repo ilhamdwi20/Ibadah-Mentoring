@@ -137,6 +137,16 @@ final class ConsentService
                     ->update(['deactivated_at' => $now, 'updated_at' => $now]);
             }
 
+            // BR-20: withdrawing halangan consent turns the feature off and
+            // permanently deletes every halangan period (an exception to BR-06
+            // and soft delete). Final snapshots are left untouched; non-Final
+            // periods are recalculated automatically on the next read.
+            if ($type === 'halangan') {
+                $this->db->table('halangan_periods')
+                    ->where('user_id', $userId)
+                    ->delete();
+            }
+
             $this->db->transCommit();
         } catch (\Throwable $e) {
             $this->db->transRollback();

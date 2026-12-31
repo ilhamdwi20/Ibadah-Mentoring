@@ -3,7 +3,7 @@
 Platform ibadah harian dan monitoring mentoring untuk mahasiswa berumur 18 tahun ke atas.
 Website responsif berbasis PWA di atas REST API.
 
-Status: Fase 1 (Fondasi) dan Fase 2 (Mentoring, API) selesai (PRD v1.1). Fase 3-5 belum dikerjakan.
+Status: Fase 1 (Fondasi), Fase 2 (Mentoring, API), dan Fase 3 (Yaumiyah, API) selesai (PRD v1.1). Fase 4-5 belum dikerjakan.
 
 ## Fitur utama
 
@@ -96,8 +96,29 @@ siklus kelompok di `GET /api/v1/cycles`; riwayat kehadiran peserta di
 
 Catatan Fase 2: lampiran bukti izin/sakit (FR-MNT-13, P2) dan kode input
 pendek manual (FR-MNT-09, P2) belum diimplementasikan; skema
-`attendance_attachments` sudah tersedia. Label "Final (dikoreksi)" dan
-snapshot laporan (BR-11, BR-18) menyusul di Fase 3.
+`attendance_attachments` sudah tersedia.
+
+Pembekuan snapshot laporan yaumiyah (BR-11, BR-18) dijalankan harian lewat
+cron (Panduan: sekali sehari sesudah tengah malam, atau minimal tiap jam):
+
+```bash
+php spark ihm:freeze-reports
+```
+
+Perintah ini membekukan semua periode yaumiyah yang sudah memenuhi syarat
+Final (siklus, bulanan, tahunan) untuk seluruh kelompok. Idempoten: data
+sumber yang sama tidak membuat snapshot baru; koreksi data sesudah Final
+membuat versi baru berlabel "Final (dikoreksi)". Laporan pembina juga
+membekukan snapshot secara malas saat pertama kali dibaca.
+
+Catatan Fase 3: endpoint yaumiyah mencakup `GET/PUT /api/v1/yaumiyah/targets`,
+`GET /api/v1/yaumiyah/logs`, `PATCH /api/v1/yaumiyah/logs/{date}`,
+`POST /api/v1/yaumiyah/tilawah`, `DELETE /api/v1/yaumiyah/tilawah/{id}`,
+`GET/POST /api/v1/yaumiyah/halangan`,
+`PATCH/DELETE /api/v1/yaumiyah/halangan/{id}`,
+`GET /api/v1/yaumiyah/summary`, `GET /api/v1/yaumiyah/stats`, dan
+`GET /api/v1/mentoring/reports/yaumiyah?format=json|xlsx|pdf` (hanya periode
+Final). Kontrak rinci ada di `docs/api-openapi.yaml` (`1.4.0-fase3`).
 
 ### Frontend
 
@@ -135,7 +156,7 @@ repositori ke path ASCII atau salin `frontend` ke path ASCII untuk membangun.
   mengirim `X-Forwarded-Proto`, daftarkan IP-nya di
   `Config\App::$proxyIPs` agar `isSecure()` membacanya.
 
-Status: Fase 1 (Fondasi) dan Fase 2 (Mentoring, API) selesai. Fase 3-5 belum dikerjakan.
+Status: Fase 1 (Fondasi), Fase 2 (Mentoring, API), dan Fase 3 (Yaumiyah, API) selesai. Fase 4-5 belum dikerjakan.
 
 ### Dokumentasi
 

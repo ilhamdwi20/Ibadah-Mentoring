@@ -53,6 +53,28 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
         $routes->get('attendance/history', 'MentoringParticipantController::history');
     });
 
+    // --- Peserta: yaumiyah (Fase 3) -----------------------------------------
+    // Semua data milik peserta sendiri; role:user menolak pembina (403) dan
+    // layanan tetap memeriksa pemilik serta gender untuk halangan.
+    $routes->group('yaumiyah', ['filter' => ['auth', 'mustchangepassword', 'role:user', 'csrfapi']], static function (RouteCollection $routes): void {
+        $routes->get('targets', 'YaumiyahController::targets');
+        $routes->put('targets', 'YaumiyahController::updateTargets');
+
+        $routes->get('logs', 'YaumiyahController::logs');
+        $routes->patch('logs/(:segment)', 'YaumiyahController::patchLog/$1');
+
+        $routes->post('tilawah', 'YaumiyahController::addTilawah');
+        $routes->delete('tilawah/(:num)', 'YaumiyahController::deleteTilawah/$1');
+
+        $routes->get('halangan', 'YaumiyahController::halanganIndex');
+        $routes->post('halangan', 'YaumiyahController::halanganCreate');
+        $routes->patch('halangan/(:num)', 'YaumiyahController::halanganUpdate/$1');
+        $routes->delete('halangan/(:num)', 'YaumiyahController::halanganDelete/$1');
+
+        $routes->get('summary', 'YaumiyahController::summary');
+        $routes->get('stats', 'YaumiyahController::stats');
+    });
+
     // --- Pembina / super admin: mentoring (Fase 2) ---------------------------
     $routes->group('mentoring', ['filter' => ['auth', 'mustchangepassword', 'role:admin', 'csrfapi']], static function (RouteCollection $routes): void {
         $routes->get('sessions', 'Admin\MentoringSessionsController::index');
@@ -71,6 +93,9 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
         $routes->get('reports/attendance', 'Admin\MentoringSessionsController::report');
         $routes->get('reports/attendance/export', 'Admin\MentoringSessionsController::export');
         $routes->get('reports/needs-greeting', 'Admin\MentoringSessionsController::needsGreeting');
+
+        // FR-RPT-01/02/03/06: laporan yaumiyah (hanya periode Final, BR-19).
+        $routes->get('reports/yaumiyah', 'Admin\YaumiyahReportController::report');
     });
 
     // --- Admin / pembina -----------------------------------------------------

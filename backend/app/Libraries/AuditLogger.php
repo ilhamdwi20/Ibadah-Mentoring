@@ -45,6 +45,14 @@ final class AuditLogger
     public const HEADCOUNT_SET      = 'headcount_set';
     public const MENTORING_WEEKDAY_CHANGED = 'mentoring_weekday_changed';
 
+    /**
+     * Actions recorded in Fase 3 (yaumiyah).
+     */
+    public const HALANGAN_PERIOD_CREATED = 'halangan_period_created';
+    public const HALANGAN_PERIOD_UPDATED = 'halangan_period_updated';
+    public const HALANGAN_PERIOD_DELETED = 'halangan_period_deleted';
+    public const REPORT_SNAPSHOT_CREATED = 'report_snapshot_created';
+
     private BaseConnection $db;
 
     public function __construct(?BaseConnection $db = null)

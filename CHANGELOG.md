@@ -5,6 +5,72 @@ penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Belum dirilis]
 
+## [0.3.0] - 2026-12-31
+
+Fase 3 (Yaumiyah): amalan harian peserta, target berversi, halangan, dan
+laporan yaumiyah pembina sesuai PRD v1.1 (FR-YMY-01..09, FR-RPT-01/02/03/06,
+BR-04/05/06/11/16/18/19/20/21, UAT-06/07/10/12/13/16/22).
+
+### Ditambahkan
+
+- Target yaumiyah per siklus (`GET/PUT /yaumiyah/targets`, FR-YMY-04/08):
+  target pertama berlaku pada siklus berjalan; perubahan berikutnya disimpan
+  dengan `effective_cycle_start` siklus berikutnya sehingga laporan siklus
+  lama tidak berubah. `jamaah` selalu 5 x hari; komponen hitungan 0-7 per
+  minggu; tilawah dibatasi `mushaf_total_pages` x 7 dan dibulatkan sekali
+  sesuai BR-05.
+- Log harian (`GET /yaumiyah/logs`, `PATCH /yaumiyah/logs/{date}`,
+  FR-YMY-01..03/09): satu baris per `log_date` dengan `row_version` per baris;
+  versi basi ditolak 409 `VERSION_CONFLICT` dengan baris terbaru. Tanggal H
+  dan H-1 diterima, H-2 ditolak 403 `LOG_LOCKED`, tanggal depan 422
+  `FUTURE_DATE`; `group_id_snapshot` mengikuti keanggotaan pada tanggal log
+  (BR-16). Hari kosong tetap ditampilkan dengan `row_version` 0.
+- Entri tilawah (`POST /yaumiyah/tilawah`, `DELETE /yaumiyah/tilawah/{id}`,
+  FR-YMY-09): `idempotency_key` unik per peserta; kiriman ulang isi sama
+  dijawab 200 `meta.replay = true`, isi berbeda 409 `IDEMPOTENCY_CONFLICT`.
+  Total halaman harian tidak melebihi `mushaf_total_pages`; hapus berupa soft
+  delete dengan kunci H/H-1 yang sama.
+- Periode halangan (`GET/POST /yaumiyah/halangan`,
+  `PATCH/DELETE /yaumiyah/halangan/{id}`, FR-YMY-05/07): hanya peserta
+  perempuan dengan persetujuan `halangan` aktif. Tanggal tambah/hapus harus
+  dalam batas koreksi BR-06; tanggal depan 422 `FUTURE_DATE`, di luar batas
+  403 `HALANGAN_LOCKED`, tumpang tindih 422 `HALANGAN_OVERLAP`; `end_date`
+  boleh kosong. Komponen yang dikecualikan ditolak 422
+  `HALANGAN_COMPONENT_EXCLUDED` bila diisi pada tanggal halangan.
+- Ringkasan dan statistik pribadi (`GET /yaumiyah/summary`,
+  `GET /yaumiyah/stats`, FR-YMY-02/06): hari keanggotaan eligible, hari
+  halangan, dan hari terisi; target disesuaikan BR-04/BR-05 (jamaah
+  `5 x (eligible - halangan)`, komponen lain dibulatkan sekali); capaian
+  mentah disimpan, label tampilan maksimal 100% atau "—" bila tidak dinilai.
+  Streak melewati hari halangan tanpa memutus; tidak ada papan peringkat.
+- Laporan yaumiyah pembina (`GET /mentoring/reports/yaumiyah`,
+  `format=json|xlsx|pdf`): hanya periode Final; periode Sementara ditolak
+  409 `PERIOD_NOT_FINAL`. Periode Final dibekukan sebagai snapshot per
+  peserta (`report_snapshots`) dan tidak dihitung ulang oleh perubahan
+  pengaturan, zona waktu, atau keanggotaan (BR-18); koreksi data sesudah
+  Final membuat versi baru "Final (dikoreksi)". BR-19: peserta laki-laki
+  menampilkan persentase tepat, peserta perempuan hanya dengan persetujuan
+  `exact_percentage` aktif saat tampil/ekspor, selain itu kategori
+  `<50%`, `50–79%`, `≥80%`, atau `tidak_dinilai`; ringkasan kelompok berupa
+  jumlah orang per kategori. Tabel peserta tanpa kode U, tanggal halangan,
+  jumlah hari, pembagi, atau nama admin. Ekspor Excel (2 lembar: "Rekap
+  Yaumiyah" dan "Ringkasan Kategori"; sel teks aman dari formula SEC-07) dan
+  PDF A4 landscape, tercatat di audit `export_generated`.
+- Perintah `php spark ihm:freeze-reports` (PRD Bab 7): pembekuan snapshot
+  laporan yaumiyah harian untuk semua periode yang sudah Final, idempoten.
+- BR-20: menarik persetujuan `halangan` menghapus permanen seluruh periode
+  halangan peserta (satu transaksi, tanpa tanggal di audit), mematikan fitur
+  halangan, dan menghitung ulang periode belum Final; snapshot Final tetap.
+- Audit log baru: `halangan_period_created`, `halangan_period_updated`,
+  `halangan_period_deleted` (tanpa tanggal), dan `report_snapshot_created`.
+- `docs/api-openapi.yaml` `1.4.0-fase3`: seluruh path, parameter, skema, dan
+  respons Fase 3; `docs/api-openapi.yaml` menjadi rincian resmi tabel kontrak
+  PRD Bab 9 yang sudah memuat rute yaumiyah.
+- Pengujian: `YaumiyahTest` (22 test) mencakup aturan target, log/kunci
+  waktu, konflik versi, idempotensi tilawah, halangan, ringkasan/streak,
+  laporan BR-19, snapshot BR-18/BR-20, ekspor Excel/PDF, pembekuan harian,
+  dan isolasi cakupan; total suite 178 test.
+
 ## [0.2.1] - 2026-12-31
 
 Audit Fase 2: penutupan celah yang terlewat dari PRD v1.1 dan AGENT_PROMPT.

@@ -1,13 +1,17 @@
 openapi: 3.1.0
 info:
   title: Ibadah Mentoring API
-  version: "1.3.0-fase2"
+  version: "1.4.0-fase3"
   description: |
     REST API untuk platform Ibadah Mentoring. Spesifikasi ini mencakup endpoint
     Fase 1 (Fondasi): autentikasi, persetujuan privasi, RBAC dan scoping kelompok,
-    pengaturan aplikasi, serta audit log; dan Fase 2 (Mentoring): sesi dan siklus
+    pengaturan aplikasi, serta audit log; Fase 2 (Mentoring): sesi dan siklus
     otomatis, QR 5 detik, scan kehadiran, izin/sakit, finalisasi otomatis,
-    headcount, koreksi manual, laporan kehadiran (JSON/Excel/PDF), serta perlu disapa.
+    headcount, koreksi manual, laporan kehadiran (JSON/Excel/PDF), serta perlu disapa;
+    dan Fase 3 (Yaumiyah): target berversi per siklus, log harian dengan
+    `row_version`, entri tilawah dengan `idempotency_key`, periode halangan,
+    ringkasan/statistik pribadi, snapshot laporan Final, serta laporan yaumiyah
+    pembina (JSON/Excel/PDF) sesuai BR-19.
 
     Konvensi (PRD Bab 9):
       - Sukses: `{ "data": ..., "meta": ... }`
@@ -23,6 +27,7 @@ tags:
   - name: Me
   - name: Admin
   - name: Mentoring
+  - name: Yaumiyah
 paths:
   /meta/version:
     get:
@@ -198,7 +203,11 @@ paths:
       summary: Tarik persetujuan (BR-20)
       description: |
         Menarik `privacy` menutup keanggotaan dan menonaktifkan akun; pengaktifan
-        kembali memerlukan persetujuan baru.
+        kembali memerlukan persetujuan baru. Menarik `halangan` mematikan fitur
+        halangan dan menghapus permanen seluruh periode halangan; periode belum
+        Final dihitung ulang, snapshot Final tetap (BR-20). Menarik
+        `exact_percentage` membuat pembina hanya melihat kategori untuk semua
+        periode.
       security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       parameters:
         - name: type
@@ -989,6 +998,349 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/targets:
+    get:
+      tags: [Yaumiyah]
+      summary: Target yaumiyah siklus berjalan (FR-YMY-04, FR-YMY-08)
+      description: |
+        Hanya untuk peserta (`user`). Pembina ditolak 403 dan tidak ada endpoint
+        pembina ke data harian/target/halangan peserta. `jamaah` selalu 5.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200":
+          description: Target per komponen dan awal siklus berikutnya
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/YaumiyahTargets" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    put:
+      tags: [Yaumiyah]
+      summary: Ubah target yaumiyah (FR-YMY-08, BR-05, BR-16)
+      description: |
+        Body berisi komponen => nilai (atau `{ "targets": { ... } }`). Target
+        pertama berlaku pada siklus berjalan; perubahan berikutnya disimpan
+        dengan `effective_cycle_start` siklus berikutnya sehingga laporan siklus
+        lama tidak berubah. Komponen boolean 0-7 per minggu; `tilawah` 0 sampai
+        `mushaf_total_pages` x 7; `jamaah` tidak dapat diubah.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                type: integer
+              example: { qiyam: 3, dhuha: 5, tilawah: 70 }
+      responses:
+        "200":
+          description: Target tersimpan beserta `applied` (effective_cycle_start per komponen)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/YaumiyahTargets" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/logs:
+    get:
+      tags: [Yaumiyah]
+      summary: Log harian milik sendiri (FR-YMY-01)
+      description: |
+        Tanpa parameter mengembalikan siklus berjalan sampai hari ini. `date`
+        atau `from`/`to` (maksimal 366 hari) memilih rentang lain. Hari kosong
+        tetap ditampilkan dengan `row_version` 0. `editable` benar hanya untuk
+        H dan H-1; `excluded_components` memuat komponen yang dikecualikan bila
+        tanggal adalah halangan.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: date
+          in: query
+          schema: { type: string, format: date }
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200": { description: Daftar log harian dengan meta from/to }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/logs/{date}:
+    patch:
+      tags: [Yaumiyah]
+      summary: Simpan log harian per kolom dengan row_version (FR-YMY-03, FR-YMY-09, BR-06, BR-21)
+      description: |
+        `row_version` wajib. Nilai komponen: `jamaah` 0-5; `qiyam`, `dhuha`,
+        `rawatib`, `matsurat_am`, `matsurat_pm`, `fasting` 0/1 atau boolean;
+        `null` mengosongkan. Tanggal H dan H-1 diterima, H-2 atau lebih lama 403
+        `LOG_LOCKED`, masa depan 422 `FUTURE_DATE`. `row_version` basi 409
+        `VERSION_CONFLICT` dengan `data` baris terbaru. Komponen yang dikecualikan
+        pada tanggal halangan ditolak 422 `HALANGAN_COMPONENT_EXCLUDED`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: date
+          in: path
+          required: true
+          schema: { type: string, format: date }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [row_version]
+              properties:
+                row_version: { type: integer, minimum: 0 }
+                jamaah: { type: [integer, "null"], minimum: 0, maximum: 5 }
+                qiyam: { type: [integer, boolean, "null"] }
+                dhuha: { type: [integer, boolean, "null"] }
+                rawatib: { type: [integer, boolean, "null"] }
+                matsurat_am: { type: [integer, boolean, "null"] }
+                matsurat_pm: { type: [integer, boolean, "null"] }
+                fasting: { type: [integer, boolean, "null"] }
+      responses:
+        "200": { description: Baris log dengan row_version baru }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: Konflik versi (menyertakan `data` baris terbaru)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/tilawah:
+    post:
+      tags: [Yaumiyah]
+      summary: Tambah entri tilawah idempoten (FR-YMY-09)
+      description: |
+        `idempotency_key` unik per pengguna. Kiriman ulang dengan kunci dan isi
+        sama mengembalikan entri pertama (200, `meta.replay=true`); kunci sama
+        dengan isi berbeda 409 `IDEMPOTENCY_CONFLICT`. `pages` 0 sampai
+        `mushaf_total_pages` per hari dan total harian tidak melebihi batas itu.
+        Mengikuti kunci H/H-1 seperti log; komponen tilawah pada tanggal halangan
+        ditolak bila dikecualikan pengaturan.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [log_date, pages, idempotency_key]
+              properties:
+                log_date: { type: string, format: date }
+                pages: { type: integer, minimum: 0 }
+                source: { type: string, enum: [mushaf, quran, matsurat], default: mushaf }
+                idempotency_key: { type: string, maxLength: 64 }
+      responses:
+        "201": { description: Entri tilawah dibuat }
+        "200": { description: Kiriman ulang idempoten (meta.replay=true) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { description: Kunci idempotensi dipakai dengan isi berbeda }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/tilawah/{id}:
+    delete:
+      tags: [Yaumiyah]
+      summary: Hapus entri tilawah (soft delete; FR-YMY-09, BR-06)
+      description: Mengikuti kunci log; entri H-2 atau lebih lama 403 `LOG_LOCKED`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Entri dihapus (deleted_at diisi) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/halangan:
+    get:
+      tags: [Yaumiyah]
+      summary: Daftar periode halangan milik sendiri (FR-YMY-05)
+      description: |
+        Hanya peserta perempuan dengan persetujuan `halangan` aktif; selain itu
+        403 (`FORBIDDEN` atau `HALANGAN_CONSENT_REQUIRED`).
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200": { description: Daftar periode halangan belum dihapus }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Yaumiyah]
+      summary: Tambah periode halangan (FR-YMY-05, FR-YMY-07, BR-06)
+      description: |
+        Tanggal harus di antara batas awal (yang lebih dulu dari awal siklus
+        berjalan dan kemarin) dan hari ini; tanggal depan 422 `FUTURE_DATE`,
+        di luar batas 403 `HALANGAN_LOCKED`, tumpang tindih 422
+        `HALANGAN_OVERLAP`. `end_date` boleh kosong (periode terbuka).
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start_date]
+              properties:
+                start_date: { type: string, format: date }
+                end_date: { type: [string, "null"], format: date }
+      responses:
+        "201": { description: Periode halangan dibuat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/halangan/{id}:
+    patch:
+      tags: [Yaumiyah]
+      summary: Ubah periode halangan (FR-YMY-07, BR-06)
+      description: |
+        Tanggal yang ditambah/dihapus harus dalam batas koreksi; `start_date`
+        yang tidak berubah tidak terkena batas. Periode milik pengguna lain 404.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                start_date: { type: string, format: date }
+                end_date: { type: [string, "null"], format: date }
+      responses:
+        "200": { description: Periode halangan diperbarui }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    delete:
+      tags: [Yaumiyah]
+      summary: Hapus periode halangan (soft delete; FR-YMY-07, BR-06)
+      description: Periode di luar batas koreksi ditolak 403 `HALANGAN_LOCKED`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Periode halangan dihapus (deleted_at diisi) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /yaumiyah/summary:
+    get:
+      tags: [Yaumiyah]
+      summary: Ringkasan capaian yaumiyah milik sendiri (FR-YMY-02, BR-05, BR-11)
+      description: |
+        Default siklus berjalan berlabel Sementara. `from`/`to` (atau
+        `period_start`/`period_end`) memilih rentang lain, maksimal 366 hari.
+        `achievement` menyimpan angka mentah; `label` tampilan maksimal 100% atau
+        "—" bila tidak dinilai (days 0, target 0, atau seluruh siklus halangan).
+        Tidak ada angka gabungan atau data peserta lain.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        "200": { description: Ringkasan per komponen beserta hari eligible/halangan/terisi }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /yaumiyah/stats:
+    get:
+      tags: [Yaumiyah]
+      summary: Statistik dan streak pribadi (FR-YMY-06)
+      description: |
+        Hanya data milik sendiri; hari halangan netral (dilewati, tidak memutus
+        streak). Tidak ada papan peringkat.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200": { description: Streak berjalan, streak terpanjang, jumlah hari, halaman tilawah }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/reports/yaumiyah:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Laporan yaumiyah pembina JSON/Excel/PDF (FR-RPT-01/02/03/06; BR-11, BR-18, BR-19)
+      description: |
+        Hanya periode Final; periode Sementara ditolak 409 `PERIOD_NOT_FINAL`.
+        Saat periode Final hasil tiap peserta dibekukan sebagai snapshot dan
+        tidak dihitung ulang oleh perubahan pengaturan, zona waktu, atau
+        keanggotaan (BR-18). Koreksi data sesudah Final membuat versi snapshot
+        baru berlabel "Final (dikoreksi)". Penarikan persetujuan halangan tidak
+        mengubah snapshot Final (BR-20). Peserta laki-laki menampilkan persentase
+        tepat; peserta perempuan hanya bila persetujuan `exact_percentage` aktif
+        saat laporan ditampilkan/diekspor, selain itu kategori `<50%`, `50–79%`,
+        `≥80%`. Ringkasan kelompok berupa jumlah orang per kategori tanpa
+        rata-rata. Tabel peserta tidak memuat kode U, tanggal halangan, jumlah
+        hari, pembagi, atau nama admin. Kelompok di luar cakupan 404.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: period_type
+          in: query
+          schema: { type: string, enum: [cycle, monthly, yearly], default: monthly }
+        - name: period_start
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: period_end
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: format
+          in: query
+          schema: { type: string, enum: [json, xlsx, pdf], default: json }
+      responses:
+        "200":
+          description: |
+            JSON berisi `group_id`, `group_name`, `period_type`, `period_start`,
+            `period_end`, `status_label` (Final / Final (dikoreksi)), `method`,
+            `generated_at`, `participants`, `rows` (user_id, name, components per
+            komponen dengan label, category, dan exact bila diizinkan), `summary`
+            (jumlah orang per kategori per komponen). Untuk xlsx/pdf berupa berkas
+            unduhan; setiap unduhan dicatat di audit_logs (`export_generated`).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/YaumiyahReport" }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Periode belum Final (PERIOD_NOT_FINAL) }
+        "422": { $ref: "#/components/responses/ValidationError" }
 components:
   securitySchemes:
     bearerAuth:
@@ -1036,6 +1388,53 @@ components:
         message: { type: string }
         fields: { type: object }
         request_id: { type: string }
+    YaumiyahTargets:
+      type: object
+      properties:
+        group_id: { type: integer }
+        cycle: { type: object }
+        next_cycle_start: { type: string, format: date }
+        targets:
+          type: object
+          additionalProperties: { type: integer }
+        applied:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              effective_cycle_start: { type: string, format: date }
+    YaumiyahReport:
+      type: object
+      properties:
+        group_id: { type: integer }
+        group_name: { type: string }
+        period_type: { type: string, enum: [cycle, monthly, yearly] }
+        period_start: { type: string, format: date }
+        period_end: { type: string, format: date }
+        status_label: { type: string, enum: ["Final", "Final (dikoreksi)"] }
+        method: { type: string }
+        generated_at: { type: string }
+        participants: { type: integer }
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id: { type: integer }
+              name: { type: string }
+              components:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    label: { type: string }
+                    category: { type: string, enum: ["<50%", "50–79%", "≥80%", tidak_dinilai] }
+                    exact: { type: number }
+        summary:
+          type: object
+          additionalProperties:
+            type: object
+            additionalProperties: { type: integer }
   responses:
     Unauthorized:
       description: Belum login atau token tidak valid

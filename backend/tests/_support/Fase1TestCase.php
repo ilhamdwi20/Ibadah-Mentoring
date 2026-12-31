@@ -220,6 +220,56 @@ abstract class Fase1TestCase extends CIUnitTestCase
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )',
+            // --- Fase 3: yaumiyah --------------------------------------------
+            'CREATE TABLE IF NOT EXISTS yaumiyah_targets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                component TEXT NOT NULL,
+                value INTEGER NOT NULL DEFAULT 0,
+                effective_cycle_start TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (user_id, component, effective_cycle_start)
+            )',
+            'CREATE TABLE IF NOT EXISTS yaumiyah_daily_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                log_date TEXT NOT NULL,
+                group_id_snapshot INTEGER NOT NULL,
+                jamaah INTEGER NULL,
+                qiyam INTEGER NULL,
+                dhuha INTEGER NULL,
+                rawatib INTEGER NULL,
+                matsurat_am INTEGER NULL,
+                matsurat_pm INTEGER NULL,
+                fasting INTEGER NULL,
+                row_version INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (user_id, log_date)
+            )',
+            'CREATE TABLE IF NOT EXISTS tilawah_entries (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                log_date TEXT NOT NULL,
+                group_id_snapshot INTEGER NOT NULL,
+                pages INTEGER NOT NULL,
+                source TEXT NOT NULL DEFAULT "mushaf",
+                idempotency_key TEXT NOT NULL,
+                deleted_at TEXT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (user_id, idempotency_key)
+            )',
+            'CREATE TABLE IF NOT EXISTS halangan_periods (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT NULL,
+                deleted_at TEXT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
             'CREATE TABLE IF NOT EXISTS report_snapshots (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 group_id INTEGER NOT NULL,
@@ -264,6 +314,10 @@ abstract class Fase1TestCase extends CIUnitTestCase
 
         foreach ([
             'audit_logs',
+            'yaumiyah_targets',
+            'yaumiyah_daily_logs',
+            'tilawah_entries',
+            'halangan_periods',
             'mentoring_attendance_logs',
             'mentoring_attendances',
             'mentoring_sessions',
