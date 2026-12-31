@@ -1,0 +1,70 @@
+# ==== Secrets dan konfigurasi lokal ====
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+
+# Kunci VAPID dan kredensial layanan
+vapid-*.json
+*-service-account.json
+credentials*.json
+
+# ==== Data peserta asli, backup, dan berkas impor ====
+*.xlsx
+*.xls
+*.csv
+*.sql
+*.sql.gz
+*.dump
+backup/
+backups/
+storage/
+imports/
+exports/
+data/
+*.log
+
+# ==== PHP / CodeIgniter 4 ====
+backend/vendor/
+backend/writable/cache/*
+backend/writable/debugbar/*
+backend/writable/logs/*
+backend/writable/session/*
+backend/writable/uploads/*
+backend/writable/tests/*
+!backend/writable/**/.gitkeep
+backend/builds
+backend/.phpunit.result.cache
+
+# ==== Node / Vite ====
+frontend/node_modules/
+frontend/dist/
+frontend/dev-dist/
+frontend/.vite/
+frontend/coverage/
+frontend/*.tsbuildinfo
+
+# ==== Berkas build dan laporan uji ====
+build/
+coverage/
+.xml
+phpunit.xml
+
+# ==== Editor dan sistem operasi ====
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==== Berkas lokal yang bukan bagian proyek ====
+cursor-talk-to-figma-mcp/
+susunan proyek github.png

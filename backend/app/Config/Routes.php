@@ -1,0 +1,63 @@
+<?php
+
+use CodeIgniter\Router\RouteCollection;
+
+/**
+ * @var RouteCollection $routes
+ */
+
+// ---------------------------------------------------------------------------
+// Fase 1 - Fondasi. REST API di /api/v1 (PRD Bab 9).
+//
+// Filter urutan penting:
+//   auth -> role (bila perlu) -> mustchangepassword (bila perlu) -> csrfapi
+// mustchangepassword sengaja tidak dipasang di /me, /auth/change-password,
+// /auth/logout dan /privacy-notice (FR-AUTH-03).
+// ---------------------------------------------------------------------------
+
+$routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static function (RouteCollection $routes): void {
+    // --- Publik (tanpa token) ------------------------------------------------
+    $routes->get('meta/version', 'MetaController::version');
+    $routes->get('privacy-notice', 'MetaController::privacyNotice');
+    $routes->get('auth/csrf', 'AuthController::csrf');
+    $routes->post('auth/login', 'AuthController::login', ['filter' => 'csrfapi']);
+
+    // --- Wajib login, boleh diakses saat must_change_password = 1 ------------
+    $routes->group('', ['filter' => 'auth'], static function (RouteCollection $routes): void {
+        $routes->get('me', 'MeController::show');
+        $routes->post('me/consents', 'MeController::grantConsent', ['filter' => 'csrfapi']);
+        $routes->delete('me/consents/(:segment)', 'MeController::revokeConsent/$1', ['filter' => 'csrfapi']);
+
+        $routes->post('auth/change-password', 'AuthController::changePassword', ['filter' => 'csrfapi']);
+        $routes->post('auth/logout', 'AuthController::logout', ['filter' => 'csrfapi']);
+    });
+
+    // --- Wajib login dan sudah ganti password --------------------------------
+    $routes->group('', ['filter' => ['auth', 'mustchangepassword']], static function (RouteCollection $routes): void {
+        $routes->get('admin/my-groups', 'Admin\GroupsController::myGroups');
+    });
+
+    // --- Admin / pembina -----------------------------------------------------
+    $routes->group('admin', ['filter' => ['auth', 'mustchangepassword', 'role:admin', 'csrfapi']], static function (RouteCollection $routes): void {
+        $routes->get('users', 'Admin\UsersController::index');
+        $routes->post('users', 'Admin\UsersController::create');
+        $routes->get('users/(:num)', 'Admin\UsersController::show/$1');
+        $routes->post('users/(:num)/reset-password', 'Admin\UsersController::resetPassword/$1');
+        $routes->post('users/(:num)/deactivate', 'Admin\UsersController::deactivate/$1');
+
+        $routes->get('groups', 'Admin\GroupsController::index');
+        $routes->get('my-groups', 'Admin\GroupsController::myGroups');
+    });
+
+    // --- Super admin ---------------------------------------------------------
+    $routes->group('admin', ['filter' => ['auth', 'mustchangepassword', 'role:super_admin', 'csrfapi']], static function (RouteCollection $routes): void {
+        $routes->post('groups', 'Admin\GroupsController::create');
+        $routes->patch('groups/(:num)', 'Admin\GroupsController::update/$1');
+        $routes->put('groups/(:num)/mentors', 'Admin\GroupsController::setMentors/$1');
+
+        $routes->put('users/(:num)/role', 'Admin\UsersController::changeRole/$1');
+
+        $routes->get('settings', 'Admin\SettingsController::index');
+        $routes->put('settings', 'Admin\SettingsController::update');
+    });
+});

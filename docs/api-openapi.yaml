@@ -1,0 +1,515 @@
+openapi: 3.1.0
+info:
+  title: Ibadah Mentoring API
+  version: "1.1.0-fase1"
+  description: |
+    REST API untuk platform Ibadah Mentoring. Spesifikasi ini mencakup endpoint
+    Fase 1 (Fondasi): autentikasi, persetujuan privasi, RBAC dan scoping kelompok,
+    pengaturan aplikasi, serta audit log.
+
+    Konvensi (PRD Bab 9):
+      - Sukses: `{ "data": ..., "meta": ... }`
+      - Gagal: `{ "code": "...", "message": "...", "fields": {}, "request_id": "..." }`
+      - Status: 401 belum login, 403 dilarang atau terkunci, 404 tidak ada atau di luar
+        cakupan, 409 konflik atau tertutup, 422 input salah, 429 terlalu sering.
+servers:
+  - url: /api/v1
+    description: Basis rute API
+tags:
+  - name: Publik
+  - name: Auth
+  - name: Me
+  - name: Admin
+paths:
+  /meta/version:
+    get:
+      tags: [Publik]
+      summary: Versi dataset konten yang sudah dipublikasikan
+      responses:
+        "200":
+          description: Daftar versi dataset
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      api_version: { type: string, example: v1 }
+                      datasets: { type: object }
+  /privacy-notice:
+    get:
+      tags: [Publik]
+      summary: Pemberitahuan privasi yang sedang berlaku
+      responses:
+        "200":
+          description: Pemberitahuan privasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      version: { type: [string, "null"] }
+                      body: { type: [string, "null"] }
+                      is_material: { type: boolean }
+                      published_at: { type: [string, "null"] }
+  /auth/csrf:
+    get:
+      tags: [Auth]
+      summary: Ambil token CSRF untuk klien web
+      description: |
+        Menerbitkan cookie `ihm_csrf` dan mengembalikan token di body. Klien web
+        mengirimnya kembali lewat header `X-CSRF-TOKEN` pada setiap permintaan tulis.
+      responses:
+        "200":
+          description: Token CSRF
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      csrf_token: { type: string }
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Masuk dengan username dan password
+      description: |
+        Tanpa registrasi publik (FR-AUTH-01). Gagal 5 kali dalam 15 menit per akun
+        dibalas 429 (FR-AUTH-02). Klien `web` menerima cookie HttpOnly; klien
+        `mobile` menerima token di body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string, format: password }
+                client: { type: string, enum: [web, mobile], default: web }
+      responses:
+        "200":
+          description: Berhasil masuk
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user: { $ref: "#/components/schemas/User" }
+                      expires_at: { type: string, format: date-time }
+                      token: { type: [string, "null"], description: Hanya untuk klien mobile }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Keluar dan mencabut token aktif
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200": { description: Sesi dicabut }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      summary: Ganti password (FR-AUTH-03, FR-AUTH-07)
+      description: |
+        Tetap dapat diakses saat `must_change_password = 1`. Setelah berhasil,
+        semua token dicabut sehingga klien harus masuk lagi.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string, format: password }
+                new_password: { type: string, format: password, minLength: 8 }
+      responses:
+        "200": { description: Password diganti }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me:
+    get:
+      tags: [Me]
+      summary: Profil pengguna yang sedang masuk
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200":
+          description: Profil dan status persetujuan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user: { $ref: "#/components/schemas/User" }
+                      consents:
+                        type: object
+                        properties:
+                          privacy: { type: boolean }
+                          halangan: { type: boolean }
+                          exact_percentage: { type: boolean }
+                      privacy_notice_version: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /me/consents:
+    post:
+      tags: [Me]
+      summary: Berikan persetujuan (FR-PRV-01)
+      description: |
+        Pengguna memberi persetujuan untuk dirinya sendiri; admin tidak dapat
+        melakukannya untuk peserta (BR-14). Menyetujui `privacy` mengaktifkan
+        keanggotaan dengan `joined_date = max(planned_join_date, hari persetujuan)`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [privacy, halangan, exact_percentage] }
+      responses:
+        "200": { description: Persetujuan diberikan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /me/consents/{type}:
+    delete:
+      tags: [Me]
+      summary: Tarik persetujuan (BR-20)
+      description: |
+        Menarik `privacy` menutup keanggotaan dan menonaktifkan akun; pengaktifan
+        kembali memerlukan persetujuan baru.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: type
+          in: path
+          required: true
+          schema: { type: string, enum: [privacy, halangan, exact_percentage] }
+      responses:
+        "200": { description: Persetujuan ditarik }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/users:
+    get:
+      tags: [Admin]
+      summary: Daftar akun dalam cakupan kelompok pembina
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: role
+          in: query
+          schema: { type: string, enum: [user, admin, super_admin] }
+        - name: group_id
+          in: query
+          schema: { type: integer }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { description: Daftar akun }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Admin]
+      summary: Buat akun peserta menunggu (FR-AUTH-01)
+      description: |
+        Mengembalikan password sementara sekali saja. Field `role`,
+        `must_change_password`, dan `deactivated_at` tidak diterima dari klien (SEC-03).
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, name, gender, group_id]
+              properties:
+                username: { type: string, maxLength: 64 }
+                name: { type: string, maxLength: 150 }
+                gender: { type: string, enum: [L, P] }
+                group_id: { type: integer }
+                planned_join_date: { type: [string, "null"], format: date }
+      responses:
+        "201":
+          description: Akun dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user: { $ref: "#/components/schemas/User" }
+                      temporary_password: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/users/{id}:
+    get:
+      tags: [Admin]
+      summary: Detail akun dalam cakupan
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200": { description: Detail akun }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/users/{id}/reset-password:
+    post:
+      tags: [Admin]
+      summary: Reset password peserta binaan (FR-AUTH-04)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200": { description: Password sementara baru }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/users/{id}/deactivate:
+    post:
+      tags: [Admin]
+      summary: Nonaktifkan akun (FR-AUTH-08, BR-15)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      responses:
+        "200": { description: Akun dinonaktifkan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /admin/users/{id}/role:
+    put:
+      tags: [Admin]
+      summary: Ubah peran (super admin saja, FR-AUTH-08)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [user, admin, super_admin] }
+      responses:
+        "200": { description: Peran diubah }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/my-groups:
+    get:
+      tags: [Admin]
+      summary: Kelompok yang dibina pengguna ini (FR-AUTH-09)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200": { description: Daftar kelompok; kanonik kosong bila belum ada penugasan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /admin/groups:
+    get:
+      tags: [Admin]
+      summary: Daftar kelompok dalam cakupan
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200": { description: Daftar kelompok }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Admin]
+      summary: Buat kelompok (super admin)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, maxLength: 150 }
+                timezone: { type: string, enum: [Asia/Jakarta, Asia/Makassar, Asia/Jayapura] }
+                mentoring_weekday: { type: integer, minimum: 1, maximum: 7 }
+      responses:
+        "201": { description: Kelompok dibuat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/groups/{id}:
+    patch:
+      tags: [Admin]
+      summary: Ubah kelompok (super admin)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string }
+                timezone: { type: string, enum: [Asia/Jakarta, Asia/Makassar, Asia/Jayapura] }
+                mentoring_weekday: { type: integer, minimum: 1, maximum: 7 }
+      responses:
+        "200": { description: Kelompok diubah }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/groups/{id}/mentors:
+    put:
+      tags: [Admin]
+      summary: Tugaskan pembina ke kelompok (super admin, FR-AUTH-09)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_ids]
+              properties:
+                user_ids:
+                  type: array
+                  items: { type: integer }
+      responses:
+        "200": { description: Penugasan disimpan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/settings:
+    get:
+      tags: [Admin]
+      summary: Daftar pengaturan aplikasi (super admin)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      responses:
+        "200": { description: Daftar pengaturan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    put:
+      tags: [Admin]
+      summary: Simpan pengaturan berversi (super admin, FR-PRY-05)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [settings]
+              properties:
+                settings:
+                  type: array
+                  items:
+                    type: object
+                    required: [key, value]
+                    properties:
+                      key:
+                        type: string
+                        enum: [hijri_offset, halangan_excludes_tilawah, halangan_excludes_matsurat, enable_device_flag, mushaf_total_pages]
+                      value: { type: [string, "null"] }
+                      effective_from: { type: string, format: date }
+      responses:
+        "200": { description: Pengaturan disimpan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token untuk klien mobile (FR-AUTH-02)
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ihm_session
+      description: Cookie HttpOnly, Secure, SameSite=Lax untuk klien web (SEC-04)
+  parameters:
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+  schemas:
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        name: { type: string }
+        role: { type: string, enum: [user, admin, super_admin] }
+        gender: { type: [string, "null"], enum: [L, P, null] }
+        must_change_password: { type: boolean }
+        pending_group_id: { type: [integer, "null"] }
+        planned_join_date: { type: [string, "null"], format: date }
+        deactivated_at: { type: [string, "null"] }
+        created_at: { type: string }
+        updated_at: { type: string }
+    Error:
+      type: object
+      properties:
+        code: { type: string }
+        message: { type: string }
+        fields: { type: object }
+        request_id: { type: string }
+  responses:
+    Unauthorized:
+      description: Belum login atau token tidak valid
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Dilarang, atau terkunci karena password harus diganti
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: Tidak ada, atau di luar cakupan kelompok
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ValidationError:
+      description: Input tidak valid
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    TooManyRequests:
+      description: Terlalu sering
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

@@ -1,0 +1,109 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'feature/**']
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend (PHPUnit)
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+          MYSQL_DATABASE: ibadah_mentoring_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, intl, mbstring, curl, json
+          coverage: none
+
+      - name: Cache Composer
+        uses: actions/cache@v4
+        with:
+          path: backend/vendor
+          key: composer-${{ hashFiles('backend/composer.lock') }}
+
+      - name: Pasang dependensi
+        working-directory: backend
+        run: composer install --no-interaction --prefer-dist
+
+      - name: Jalankan unit test
+        working-directory: backend
+        run: vendor/bin/phpunit --no-coverage
+
+      - name: Verifikasi migrasi MySQL 8
+        working-directory: backend
+        run: |
+          cp env .env
+          sed -i "s/^# *database.default.hostname.*/database.default.hostname = 127.0.0.1/" .env
+          sed -i "s/^# *database.default.database.*/database.default.database = ibadah_mentoring_test/" .env
+          sed -i "s/^# *database.default.username.*/database.default.username = root/" .env
+          sed -i "s/^# *database.default.password.*/database.default.password =/" .env
+          sed -i "s/^CI_ENVIRONMENT.*/CI_ENVIRONMENT = development/" .env
+          php spark migrate
+          php spark migrate:rollback -b 0
+          php spark migrate
+          mysql -h 127.0.0.1 -u root -D ibadah_mentoring_test -e "SHOW TABLES;" | wc -l
+
+  frontend:
+    name: Frontend (typecheck + Vitest)
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Siapkan Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Pasang dependensi
+        working-directory: frontend
+        run: npm ci
+
+      - name: Pemeriksaan tipe
+        working-directory: frontend
+        run: npm run typecheck
+
+      - name: Jalankan unit test
+        working-directory: frontend
+        run: npm run test
+
+      - name: Build produksi
+        working-directory: frontend
+        run: npm run build
+
+  pr-title:
+    name: Judul PR
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+
+    steps:
+      - name: Periksa judul PR
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if ! echo "$TITLE" | grep -qE '^(feat|fix|docs|chore|refactor|test|perf)(\([a-z0-9-]+\))?: .+'; then
+            echo "Judul PR harus mengikuti Conventional Commits, misalnya: feat(auth): tambah endpoint login"
+            exit 1
+          fi
