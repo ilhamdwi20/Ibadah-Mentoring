@@ -89,8 +89,10 @@ Perintah ini idempoten: sesi yang sudah `closed` atau `cancelled` tidak
 diproses ulang. Ekspor laporan tersedia di
 `GET /api/v1/mentoring/reports/attendance/export?format=xlsx|pdf`.
 
-Catatan Fase 2: lampiran bukti izin/sakit (FR-MNT-13, P2) belum
-diimplementasikan; skema `attendance_attachments` sudah tersedia.
+Catatan Fase 2: lampiran bukti izin/sakit (FR-MNT-13, P2) dan kode input
+pendek manual (FR-MNT-09, P2) belum diimplementasikan; skema
+`attendance_attachments` sudah tersedia. Label "Final (dikoreksi)" dan
+snapshot laporan (BR-11, BR-18) menyusul di Fase 3.
 
 ### Frontend
 

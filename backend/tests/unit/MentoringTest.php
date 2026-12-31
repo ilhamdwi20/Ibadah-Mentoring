@@ -5,6 +5,7 @@ namespace Tests\Unit;
 use App\Libraries\AttendanceStatus;
 use App\Libraries\CycleService;
 use App\Libraries\QrTokenService;
+use App\Libraries\RateLimiter;
 use App\Libraries\SessionPhase;
 use App\Libraries\TimeService;
 use App\Services\AttendanceReportService;
@@ -931,6 +932,299 @@ final class MentoringTest extends Fase1TestCase
 
         $this->assertFalse($invalid['ok']);
         $this->assertSame(422, $invalid['status']);
+    }
+
+    // -----------------------------------------------------------------------
+    // Audit Fase 2: SEC-09, PO-08, BR-10, validasi, keamanan ekspor
+    // -----------------------------------------------------------------------
+
+    /**
+     * SEC-09: scan dibatasi 10 permintaan per menit per akun, bukan per IP.
+     */
+    public function testRateLimiterAllowsTenScanAttemptsPerMinutePerAccount(): void
+    {
+        TimeService::freeze('2026-01-05 02:30:00');
+
+        $limiter = new RateLimiter(service('cache'));
+        $key     = 'scan:test-' . bin2hex(random_bytes(6));
+
+        for ($i = 0; $i < 10; $i++) {
+            $result = $limiter->attempt($key, 10, 60);
+            $this->assertFalse($result['limited'], 'Percobaan ke-' . ($i + 1) . ' harus diterima.');
+        }
+
+        $blocked = $limiter->attempt($key, 10, 60);
+        $this->assertTrue($blocked['limited']);
+        $this->assertSame(60, $blocked['retry_after']);
+        $this->assertSame(0, $blocked['remaining']);
+
+        // Akun lain pada waktu yang sama tidak ikut terblokir.
+        $this->assertFalse($limiter->attempt($key . ':other', 10, 60)['limited']);
+
+        // Jendela 60 detik sudah lewat: boleh scan lagi.
+        TimeService::freeze('2026-01-05 02:31:01');
+        $this->assertFalse($limiter->attempt($key, 10, 60)['limited']);
+
+        // Jendela bergeser: 5 percobaan di T, 5 di T+30, percobaan ke-11
+        // ditolak dan Retry-After menghitung sisa cap waktu tertua.
+        $sliding = $key . ':sliding';
+        TimeService::freeze('2026-01-05 03:00:00');
+
+        for ($i = 0; $i < 5; $i++) {
+            $limiter->attempt($sliding, 10, 60);
+        }
+
+        TimeService::freeze('2026-01-05 03:00:30');
+
+        for ($i = 0; $i < 5; $i++) {
+            $this->assertFalse($limiter->attempt($sliding, 10, 60)['limited']);
+        }
+
+        $retry = $limiter->attempt($sliding, 10, 60);
+        $this->assertTrue($retry['limited']);
+        $this->assertSame(30, $retry['retry_after']);
+
+        TimeService::freeze('2026-01-05 03:01:01');
+        $this->assertFalse($limiter->attempt($sliding, 10, 60)['limited']);
+    }
+
+    /**
+     * PO-08: terlambat = scan lebih dari 15 menit sesudah start_at.
+     */
+    public function testLateMarkerUsesFifteenMinuteThreshold(): void
+    {
+        $groupId = $this->makeGroup('Kelompok A', 'Asia/Jakarta', 1);
+        $mentor  = $this->makeUser('mentor', 'admin');
+        $this->assignMentor($groupId, $mentor['id']);
+
+        $onTimeUser = $this->makeUser('peserta_a');
+        $lateUser   = $this->makeUser('peserta_b');
+        $this->addMembership($onTimeUser['id'], $groupId, '2026-01-01');
+        $this->addMembership($lateUser['id'], $groupId, '2026-01-01');
+
+        $session   = $this->makeSession($groupId); // start 02:00 UTC
+        $sessionId = (int) $session['id'];
+        $service   = new AttendanceService();
+
+        // Tepat 15 menit sesudah mulai: belum terlambat.
+        TimeService::freeze('2026-01-05 02:15:00');
+        $onTime = $service->scan($onTimeUser, $this->currentQrFor($sessionId));
+        $this->assertTrue($onTime['ok']);
+        $this->assertFalse($onTime['attendance']['is_late']);
+
+        // Lewat 15 menit: terlambat.
+        TimeService::freeze('2026-01-05 02:15:01');
+        $late = $service->scan($lateUser, $this->currentQrFor($sessionId));
+        $this->assertTrue($late['ok']);
+        $this->assertTrue($late['attendance']['is_late']);
+    }
+
+    /**
+     * BR-10: pembagi tiap peserta hanya sesi closed di mana ia peserta (BR-02).
+     */
+    public function testReportDenominatorFollowsMembershipPerSession(): void
+    {
+        TimeService::freeze('2026-02-01 00:00:00');
+
+        $groupId = $this->makeGroup('Kelompok A', 'Asia/Jakarta', 1);
+        $mentor  = $this->makeUser('mentor', 'admin');
+        $this->assignMentor($groupId, $mentor['id']);
+
+        $cycles = new CycleService();
+        $cycles->ensureCycleEndingAt($groupId, '2026-01-05');
+        $cycles->ensureCycleEndingAt($groupId, '2026-01-12');
+
+        $first = $this->makeSession($groupId, [
+            'title'        => 'Sesi Pertama',
+            'planned_date' => '2026-01-05',
+            'start_at'     => '2026-01-05 02:00:00',
+            'end_at'       => '2026-01-05 04:00:00',
+            'grace_end_at' => '2026-01-05 04:15:00',
+            'status'       => 'closed',
+            'finalized_at' => '2026-01-05 04:20:00',
+        ]);
+        $second = $this->makeSession($groupId, [
+            'title'        => 'Sesi Kedua',
+            'planned_date' => '2026-01-12',
+            'start_at'     => '2026-01-12 02:00:00',
+            'end_at'       => '2026-01-12 04:00:00',
+            'grace_end_at' => '2026-01-12 04:15:00',
+            'status'       => 'closed',
+            'finalized_at' => '2026-01-12 04:20:00',
+        ]);
+
+        $always = $this->makeUser('peserta_a'); // ikut kedua sesi
+        $this->addMembership($always['id'], $groupId, '2026-01-01');
+
+        $joinedLate = $this->makeUser('peserta_b'); // bergabung 10 Jan
+        $this->addMembership($joinedLate['id'], $groupId, '2026-01-10');
+
+        $departed = $this->makeUser('peserta_c'); // keluar 8 Jan
+        $this->addMembership($departed['id'], $groupId, '2026-01-01', '2026-01-08');
+
+        $newcomer = $this->makeUser('peserta_d'); // bergabung 20 Jan, belum ada sesi
+        $this->addMembership($newcomer['id'], $groupId, '2026-01-20');
+
+        $this->insertAttendance((int) $first['id'], (int) $always['id'], $groupId, AttendanceStatus::PRESENT);
+        $this->insertAttendance((int) $second['id'], (int) $always['id'], $groupId, AttendanceStatus::PRESENT);
+        $this->insertAttendance((int) $second['id'], (int) $joinedLate['id'], $groupId, AttendanceStatus::PRESENT);
+        $this->insertAttendance((int) $first['id'], (int) $departed['id'], $groupId, AttendanceStatus::PRESENT);
+
+        $result = (new AttendanceReportService())->build($mentor, $groupId, 'monthly', '2026-01-01', '2026-01-31');
+        $this->assertTrue($result['ok']);
+
+        $rows = [];
+
+        foreach ($result['report']['rows'] as $row) {
+            $rows[$row['user_id']] = $row;
+        }
+
+        // Ikut dua sesi: 2/2 hadir.
+        $this->assertSame(2, $rows[$always['id']]['sesi_closed']);
+        $this->assertSame(2, $rows[$always['id']]['hadir']);
+        $this->assertSame(100.0, (float) $rows[$always['id']]['percentage']);
+
+        // Bergabung 10 Jan: sesi 5 Jan tidak masuk pembagi, tidak menjadi Alpa.
+        $this->assertSame(1, $rows[$joinedLate['id']]['sesi_closed']);
+        $this->assertSame(1, $rows[$joinedLate['id']]['hadir']);
+        $this->assertSame(0, $rows[$joinedLate['id']]['alpa']);
+        $this->assertSame(100.0, (float) $rows[$joinedLate['id']]['percentage']);
+
+        // Keluar 8 Jan: tetap tampil untuk sesi 5 Jan, sesi 12 Jan tidak dihitung.
+        $this->assertSame(1, $rows[$departed['id']]['sesi_closed']);
+        $this->assertSame(1, $rows[$departed['id']]['hadir']);
+        $this->assertSame(0, $rows[$departed['id']]['alpa']);
+        $this->assertSame(100.0, (float) $rows[$departed['id']]['percentage']);
+
+        // Aktif di akhir periode tanpa sesi: "—", bukan 0%.
+        $this->assertSame(0, $rows[$newcomer['id']]['sesi_closed']);
+        $this->assertNull($rows[$newcomer['id']]['percentage']);
+        $this->assertSame('—', $rows[$newcomer['id']]['percentage_label']);
+    }
+
+    public function testReportRejectsMalformedOrInvertedPeriod(): void
+    {
+        [$groupId, $mentor] = $this->makeReportFixture();
+
+        $service = new AttendanceReportService();
+
+        $malformed = $service->build($mentor, $groupId, 'monthly', 'abc', '2026-01-31');
+        $this->assertFalse($malformed['ok']);
+        $this->assertSame(422, $malformed['status']);
+        $this->assertArrayHasKey('period_start', $malformed['fields']);
+
+        $impossible = $service->build($mentor, $groupId, 'monthly', '2026-02-30', '2026-03-01');
+        $this->assertFalse($impossible['ok']);
+        $this->assertSame(422, $impossible['status']);
+        $this->assertArrayHasKey('period_start', $impossible['fields']);
+
+        $inverted = $service->build($mentor, $groupId, 'monthly', '2026-01-31', '2026-01-01');
+        $this->assertFalse($inverted['ok']);
+        $this->assertSame(422, $inverted['status']);
+        $this->assertArrayHasKey('period_end', $inverted['fields']);
+
+        $export = (new ReportExportService())->export($mentor, $groupId, 'monthly', 'abc', '2026-01-31', 'xlsx');
+        $this->assertFalse($export['ok']);
+        $this->assertSame(422, $export['status']);
+    }
+
+    public function testSessionRejectsImpossibleDateTime(): void
+    {
+        $groupId = $this->makeGroup('Kelompok A', 'Asia/Jakarta', 1);
+        $mentor  = $this->makeUser('mentor', 'admin');
+        $this->assignMentor($groupId, $mentor['id']);
+
+        $service = new SessionService();
+
+        $base = [
+            'group_id'     => $groupId,
+            'title'        => 'Kajian',
+            'planned_date' => '2026-01-07',
+            'start_at'     => '2026-01-07 08:00',
+            'end_at'       => '2026-01-07 10:00',
+        ];
+
+        $badTime = $service->create($mentor, array_merge($base, ['start_at' => '2026-01-07 25:99']));
+        $this->assertFalse($badTime['ok']);
+        $this->assertSame(422, $badTime['status']);
+        $this->assertArrayHasKey('start_at', $badTime['fields']);
+
+        $badDate = $service->create($mentor, array_merge($base, ['end_at' => '2026-02-30 10:00']));
+        $this->assertFalse($badDate['ok']);
+        $this->assertSame(422, $badDate['status']);
+        $this->assertArrayHasKey('end_at', $badDate['fields']);
+
+        $created = $service->create($mentor, $base);
+        $this->assertTrue($created['ok']);
+
+        $updated = $service->update($mentor, (int) $created['session']['id'], ['start_at' => '2026-01-07 24:00']);
+        $this->assertFalse($updated['ok']);
+        $this->assertSame(422, $updated['status']);
+        $this->assertArrayHasKey('start_at', $updated['fields']);
+    }
+
+    public function testOverlongCorrectionAndCancelReasonsAreRejected(): void
+    {
+        [$groupId, $mentor, $sessionId, $userId] = $this->scenario();
+        TimeService::freeze('2026-01-05 02:30:00');
+
+        $long = str_repeat('a', 256);
+
+        $set = (new AttendanceService())->mentorSet($mentor, $sessionId, $userId, AttendanceStatus::PRESENT, $long);
+        $this->assertFalse($set['ok']);
+        $this->assertSame(422, $set['status']);
+        $this->assertArrayHasKey('reason', $set['fields']);
+
+        $cancel = (new SessionService())->cancel($mentor, $sessionId, $long);
+        $this->assertFalse($cancel['ok']);
+        $this->assertSame(422, $cancel['status']);
+        $this->assertArrayHasKey('reason', $cancel['fields']);
+    }
+
+    /**
+     * FR-MNT-12: selisih headcount juga tersedia di data layar sesi.
+     */
+    public function testAttendanceListSummaryShowsHeadcountDifference(): void
+    {
+        [$groupId, $mentor, $sessionId, $userId] = $this->scenario();
+        TimeService::freeze('2026-01-05 02:30:00');
+
+        $service = new AttendanceService();
+        $marked  = $service->mentorSet($mentor, $sessionId, $userId, AttendanceStatus::PRESENT, 'Hadir manual');
+        $this->assertTrue($marked['ok']);
+
+        $before = $service->listForSession($mentor, $sessionId);
+        $this->assertTrue($before['ok']);
+        $this->assertNull($before['summary']['headcount']);
+        $this->assertNull($before['summary']['difference']);
+        $this->assertSame('Jumlah belum dikonfirmasi', $before['summary']['headcount_label']);
+
+        $service->setHeadcount($mentor, $sessionId, 3);
+
+        $after = $service->listForSession($mentor, $sessionId);
+        $this->assertSame(3, $after['summary']['headcount']);
+        $this->assertSame(1, $after['summary']['hadir_count']);
+        $this->assertSame(2, $after['summary']['difference']);
+        $this->assertSame('2', $after['summary']['headcount_label']);
+    }
+
+    /**
+     * SEC-07: teks pengguna berawalan rumus tetap disimpan sebagai teks.
+     */
+    public function testExcelStoresFormulaLikeTextAsInlineString(): void
+    {
+        [$groupId, $mentor, $sessionId] = $this->makeReportFixture('=HYPERLINK("http://contoh")');
+
+        db_connect()->table('mentoring_sessions')->where('id', $sessionId)->update([
+            'notes' => '=SUM(1,2)',
+        ]);
+
+        $result = (new ReportExportService())->export($mentor, $groupId, 'monthly', '2026-01-01', '2026-01-31', 'xlsx');
+
+        $this->assertTrue($result['ok']);
+        $this->assertStringContainsString('t="inlineStr"', $result['binary']);
+        $this->assertStringContainsString('=SUM(1,2)', $result['binary']);
+        $this->assertStringNotContainsString('<f>', $result['binary']);
     }
 
     /**

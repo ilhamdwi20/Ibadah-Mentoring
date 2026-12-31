@@ -5,6 +5,55 @@ penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Belum dirilis]
 
+## [0.2.1] - 2026-12-31
+
+Audit Fase 2: penutupan celah yang terlewat dari PRD v1.1 dan AGENT_PROMPT.
+
+### Diperbaiki
+
+- SEC-09: scan QR dibatasi 10 permintaan per menit per akun (bukan per IP)
+  lewat `RateLimiter` (jendela geser di cache aplikasi, memakai jam server).
+  Permintaan berlebih dibalas 429 `TOO_MANY_ATTEMPTS` dengan header
+  `Retry-After`.
+- PO-08: penanda `is_late` kini berarti Hadir dicatat lebih dari 15 menit
+  sesudah `start_at` (sebelumnya setiap scan lewat `start_at` dianggap
+  terlambat). Persentase kehadiran tidak berubah.
+- BR-10: pembagi laporan kehadiran (`sesi_closed`) hanya menghitung sesi
+  closed yang tidak dibatalkan di mana pengguna adalah peserta pada tanggal
+  sesi (BR-02). Peserta yang bergabung di tengah periode tidak dihitung untuk
+  sesi sebelum bergabung (tidak menjadi Alpa atau 0%); peserta yang keluar di
+  tengah periode tetap tampil untuk sesi yang diikutinya. Peserta aktif tanpa
+  sesi tetap "—".
+- Bab 9 (transaksi): scan, izin/sakit, koreksi pembina + log, finalisasi
+  sesi, headcount, serta buat/ubah/batal sesi beserta audit log berjalan
+  dalam satu transaksi. Finalisasi mengklaim sesi lebih dulu
+  (`status = scheduled`) dan memakai insert ignore sehingga aman dijalankan
+  bersamaan (BR-09, UAT-17).
+- Validasi input: tanggal periode laporan wajib `YYYY-MM-DD` dan
+  `period_start <= period_end` (422, sebelumnya tanggal tidak valid memicu
+  500); tanggal/jam sesi yang tidak mungkin (mis. `25:99`, `2026-02-30`)
+  ditolak 422 (sebelumnya exception atau bergeser hari); alasan koreksi dan
+  pembatalan dibatasi 255 karakter; filter `group_id`/`status` daftar sesi
+  divalidasi (422).
+- FR-MNT-12: `GET /mentoring/sessions/{id}/attendances` menambahkan
+  `meta.headcount_summary` (`headcount`, `hadir_count`, `difference`,
+  `headcount_label`) agar selisih tampil juga di layar sesi.
+- `docs/api-openapi.yaml` `1.2.1-fase2`: 429 pada scan, meta
+  `headcount_summary`, dan aturan validasi laporan.
+- Pengujian: 8 test tambahan (`MentoringTest` kini 49 test) untuk batas scan,
+  ambang terlambat, pembagi laporan per keanggotaan, validasi tanggal/jam,
+  batas alasan, ringkasan headcount, dan keamanan sel Excel.
+
+### Diketahui belum dikerjakan (di luar cakupan Fase 2 atau menyusul)
+
+- FR-MNT-09 (kode input pendek manual berkala) dan FR-MNT-13 (lampiran bukti
+  izin/sakit) berprioritas P2.
+- Label "Final (dikoreksi)" (BR-11) dan pembekuan snapshot (BR-18) menyusul
+  bersama Snapshot Laporan Final di Fase 3.
+- Selisih penamaan rute dengan tabel kontrak PRD Bab 9 (mis. rute pembina
+  berada di `/mentoring/...`, bukan `/admin/mentoring/...`; belum ada endpoint
+  `POST .../finalize` manual, `GET /cycles`, dan `GET /mentoring/attendance/history`).
+
 ## [0.2.0] - 2026-12-31
 
 Fase 2 - Mentoring: sesi dan siklus otomatis, QR 5 detik, scan kehadiran,

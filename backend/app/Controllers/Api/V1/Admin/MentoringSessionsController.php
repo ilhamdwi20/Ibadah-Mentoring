@@ -33,12 +33,28 @@ class MentoringSessionsController extends BaseApiController
 
         $filters = [];
 
-        if ($this->request->getGet('group_id') !== null) {
-            $filters['group_id'] = (int) $this->request->getGet('group_id');
+        $groupIdParam = $this->request->getGet('group_id');
+
+        if ($groupIdParam !== null && $groupIdParam !== '') {
+            if (! ctype_digit((string) $groupIdParam) || (int) $groupIdParam <= 0) {
+                return $this->fail('VALIDATION_ERROR', 'Filter group_id tidak valid.', 422, [
+                    'group_id' => ['group_id harus bilangan bulat positif.'],
+                ]);
+            }
+
+            $filters['group_id'] = (int) $groupIdParam;
         }
 
-        if ($this->request->getGet('status') !== null) {
-            $filters['status'] = (string) $this->request->getGet('status');
+        $statusParam = $this->request->getGet('status');
+
+        if ($statusParam !== null && $statusParam !== '') {
+            if (! in_array((string) $statusParam, ['scheduled', 'cancelled', 'closed'], true)) {
+                return $this->fail('VALIDATION_ERROR', 'Filter status tidak dikenal.', 422, [
+                    'status' => ['status harus scheduled, cancelled, atau closed.'],
+                ]);
+            }
+
+            $filters['status'] = (string) $statusParam;
         }
 
         $sessions = (new SessionService())->listForActor($actor, $filters);
@@ -216,9 +232,12 @@ class MentoringSessionsController extends BaseApiController
             return $this->fail($result['error'], $this->messageFor($result['error']), $result['status']);
         }
 
+        // FR-MNT-12: selisih headcount fisik - hadir sistem tampil juga di
+        // layar sesi (bukan hanya di laporan).
         return $this->ok($result['attendances'], [
-            'session'      => $result['session'],
-            'total'        => count($result['attendances']),
+            'session'           => $result['session'],
+            'total'             => count($result['attendances']),
+            'headcount_summary' => $result['summary'],
         ]);
     }
 

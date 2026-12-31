@@ -109,47 +109,67 @@ final class AttendanceService
 
         $isLate = AttendanceStatus::isLate(AttendanceStatus::PRESENT, $now, $session);
 
-        if ($existing === null) {
-            $this->db->table('mentoring_attendances')->insert([
-                'session_id'          => (int) $session['id'],
-                'user_id'             => $userId,
-                'group_id_snapshot'   => (int) $session['group_id'],
-                'status'              => AttendanceStatus::PRESENT,
-                'reason'              => null,
-                'recorded_by'         => $userId,
-                'recorded_at'         => $stamp,
-                'is_late'             => $isLate ? 1 : 0,
-                'device_hash'         => $deviceHash,
-                'is_flagged'          => 0,
-                'created_at'          => $stamp,
-                'updated_at'          => $stamp,
-            ]);
-        } else {
-            $this->db->table('mentoring_attendances')
-                ->where('id', $existing['id'])
-                ->update([
-                    'status'      => AttendanceStatus::PRESENT,
-                    'reason'      => null,
-                    'recorded_by' => $userId,
-                    'recorded_at' => $stamp,
-                    'is_late'     => $isLate ? 1 : 0,
-                    'device_hash' => $deviceHash,
-                    'updated_at'  => $stamp,
+        // Bab 9: perubahan kehadiran, log, penanda perangkat, dan audit log
+        // berjalan dalam satu transaksi.
+        $this->db->transBegin();
+
+        try {
+            if ($existing === null) {
+                $this->db->table('mentoring_attendances')->insert([
+                    'session_id'          => (int) $session['id'],
+                    'user_id'             => $userId,
+                    'group_id_snapshot'   => (int) $session['group_id'],
+                    'status'              => AttendanceStatus::PRESENT,
+                    'reason'              => null,
+                    'recorded_by'         => $userId,
+                    'recorded_at'         => $stamp,
+                    'is_late'             => $isLate ? 1 : 0,
+                    'device_hash'         => $deviceHash,
+                    'is_flagged'          => 0,
+                    'created_at'          => $stamp,
+                    'updated_at'          => $stamp,
                 ]);
+            } else {
+                $this->db->table('mentoring_attendances')
+                    ->where('id', $existing['id'])
+                    ->update([
+                        'status'      => AttendanceStatus::PRESENT,
+                        'reason'      => null,
+                        'recorded_by' => $userId,
+                        'recorded_at' => $stamp,
+                        'is_late'     => $isLate ? 1 : 0,
+                        'device_hash' => $deviceHash,
+                        'updated_at'  => $stamp,
+                    ]);
 
-            $this->logChange((int) $existing['id'], (string) $existing['status'], AttendanceStatus::PRESENT, 'scan QR', $userId, $stamp);
+                $this->logChange((int) $existing['id'], (string) $existing['status'], AttendanceStatus::PRESENT, 'scan QR', $userId, $stamp);
+            }
+
+            $attendanceId = $existing === null ? (int) $this->db->insertID() : (int) $existing['id'];
+
+            // FR-MNT-06: penanda kuning bila satu perangkat dipakai lebih dari satu akun.
+            if ($deviceHash !== null && $deviceHash !== '') {
+                $this->flagSharedDevice((int) $session['id'], $deviceHash);
+            }
+
+            $this->audit->log($userId, AuditLogger::ATTENDANCE_SCANNED, 'mentoring_attendance', (string) $attendanceId, [
+                'session_id' => (int) $session['id'],
+            ]);
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            // Scan ganda yang benar-benar bersamaan: baris dari permintaan
+            // pertama sudah tersimpan sebagai Hadir, jadi kembalikan hasil itu.
+            $race = $this->findAttendance((int) $session['id'], $userId);
+
+            if ($race !== null && $race['status'] === AttendanceStatus::PRESENT) {
+                return ['ok' => true, 'attendance' => $this->present($race)];
+            }
+
+            throw $e;
         }
-
-        $attendanceId = $existing === null ? (int) $this->db->insertID() : (int) $existing['id'];
-
-        // FR-MNT-06: penanda kuning bila satu perangkat dipakai lebih dari satu akun.
-        if ($deviceHash !== null && $deviceHash !== '') {
-            $this->flagSharedDevice((int) $session['id'], $deviceHash);
-        }
-
-        $this->audit->log($userId, AuditLogger::ATTENDANCE_SCANNED, 'mentoring_attendance', (string) $attendanceId, [
-            'session_id' => (int) $session['id'],
-        ]);
 
         return ['ok' => true, 'attendance' => $this->present($this->findAttendanceById($attendanceId))];
     }
@@ -220,43 +240,53 @@ final class AttendanceService
 
         $stamp = TimeService::toStorage(TimeService::now());
 
-        if ($existing === null) {
-            $this->db->table('mentoring_attendances')->insert([
-                'session_id'        => $sessionId,
-                'user_id'           => $userId,
-                'group_id_snapshot' => (int) $session['group_id'],
-                'status'            => $status,
-                'reason'            => $reason,
-                'recorded_by'       => $userId,
-                'recorded_at'       => $stamp,
-                'is_late'           => 0,
-                'device_hash'       => null,
-                'is_flagged'        => 0,
-                'created_at'        => $stamp,
-                'updated_at'        => $stamp,
-            ]);
+        $this->db->transBegin();
 
-            $attendanceId = (int) $this->db->insertID();
-        } else {
-            $this->db->table('mentoring_attendances')
-                ->where('id', $existing['id'])
-                ->update([
-                    'status'      => $status,
-                    'reason'      => $reason,
-                    'recorded_by' => $userId,
-                    'recorded_at' => $stamp,
-                    'updated_at'  => $stamp,
+        try {
+            if ($existing === null) {
+                $this->db->table('mentoring_attendances')->insert([
+                    'session_id'        => $sessionId,
+                    'user_id'           => $userId,
+                    'group_id_snapshot' => (int) $session['group_id'],
+                    'status'            => $status,
+                    'reason'            => $reason,
+                    'recorded_by'       => $userId,
+                    'recorded_at'       => $stamp,
+                    'is_late'           => 0,
+                    'device_hash'       => null,
+                    'is_flagged'        => 0,
+                    'created_at'        => $stamp,
+                    'updated_at'        => $stamp,
                 ]);
 
-            $attendanceId = (int) $existing['id'];
+                $attendanceId = (int) $this->db->insertID();
+            } else {
+                $this->db->table('mentoring_attendances')
+                    ->where('id', $existing['id'])
+                    ->update([
+                        'status'      => $status,
+                        'reason'      => $reason,
+                        'recorded_by' => $userId,
+                        'recorded_at' => $stamp,
+                        'updated_at'  => $stamp,
+                    ]);
 
-            $this->logChange($attendanceId, (string) $existing['status'], $status, $reason, $userId, $stamp);
+                $attendanceId = (int) $existing['id'];
+
+                $this->logChange($attendanceId, (string) $existing['status'], $status, $reason, $userId, $stamp);
+            }
+
+            $this->audit->log($userId, AuditLogger::ATTENDANCE_SET, 'mentoring_attendance', (string) $attendanceId, [
+                'session_id' => $sessionId,
+                'status'     => $status,
+            ]);
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
         }
-
-        $this->audit->log($userId, AuditLogger::ATTENDANCE_SET, 'mentoring_attendance', (string) $attendanceId, [
-            'session_id' => $sessionId,
-            'status'     => $status,
-        ]);
 
         return ['ok' => true, 'attendance' => $this->present($this->findAttendanceById($attendanceId))];
     }
@@ -299,6 +329,15 @@ final class AttendanceService
             ];
         }
 
+        if (mb_strlen($reason) > 255) {
+            return [
+                'ok'     => false,
+                'error'  => 'VALIDATION_ERROR',
+                'status' => 422,
+                'fields' => ['reason' => ['Alasan koreksi maksimal 255 karakter.']],
+            ];
+        }
+
         if (! $this->isParticipantOfGroup($userId, (int) $session['group_id'], (string) $session['planned_date'])) {
             return ['ok' => false, 'error' => 'NOT_FOUND', 'status' => 404];
         }
@@ -313,45 +352,56 @@ final class AttendanceService
         $stamp = TimeService::toStorage($now);
         $actorId = (int) $actor['id'];
 
-        if ($existing === null) {
-            $this->db->table('mentoring_attendances')->insert([
-                'session_id'        => $sessionId,
-                'user_id'           => $userId,
-                'group_id_snapshot' => (int) $session['group_id'],
-                'status'            => $status,
-                'reason'            => $reason,
-                'recorded_by'       => $actorId,
-                'recorded_at'       => $stamp,
-                'is_late'           => AttendanceStatus::isLate($status, $now, $session) ? 1 : 0,
-                'device_hash'       => null,
-                'is_flagged'        => 0,
-                'created_at'        => $stamp,
-                'updated_at'        => $stamp,
-            ]);
+        // Bab 9: koreksi dan lognya satu transaksi.
+        $this->db->transBegin();
 
-            $attendanceId = (int) $this->db->insertID();
-
-            $this->logChange($attendanceId, null, $status, $reason, $actorId, $stamp);
-        } else {
-            $attendanceId = (int) $existing['id'];
-
-            $this->db->table('mentoring_attendances')
-                ->where('id', $attendanceId)
-                ->update([
-                    'status'      => $status,
-                    'reason'      => $reason,
-                    'recorded_by' => $actorId,
-                    'recorded_at' => $stamp,
-                    'updated_at'  => $stamp,
+        try {
+            if ($existing === null) {
+                $this->db->table('mentoring_attendances')->insert([
+                    'session_id'        => $sessionId,
+                    'user_id'           => $userId,
+                    'group_id_snapshot' => (int) $session['group_id'],
+                    'status'            => $status,
+                    'reason'            => $reason,
+                    'recorded_by'       => $actorId,
+                    'recorded_at'       => $stamp,
+                    'is_late'           => AttendanceStatus::isLate($status, $now, $session) ? 1 : 0,
+                    'device_hash'       => null,
+                    'is_flagged'        => 0,
+                    'created_at'        => $stamp,
+                    'updated_at'        => $stamp,
                 ]);
 
-            $this->logChange($attendanceId, (string) $existing['status'], $status, $reason, $actorId, $stamp);
-        }
+                $attendanceId = (int) $this->db->insertID();
 
-        $this->audit->log($actorId, AuditLogger::ATTENDANCE_CORRECTED, 'mentoring_attendance', (string) $attendanceId, [
-            'session_id' => $sessionId,
-            'status'     => $status,
-        ]);
+                $this->logChange($attendanceId, null, $status, $reason, $actorId, $stamp);
+            } else {
+                $attendanceId = (int) $existing['id'];
+
+                $this->db->table('mentoring_attendances')
+                    ->where('id', $attendanceId)
+                    ->update([
+                        'status'      => $status,
+                        'reason'      => $reason,
+                        'recorded_by' => $actorId,
+                        'recorded_at' => $stamp,
+                        'updated_at'  => $stamp,
+                    ]);
+
+                $this->logChange($attendanceId, (string) $existing['status'], $status, $reason, $actorId, $stamp);
+            }
+
+            $this->audit->log($actorId, AuditLogger::ATTENDANCE_CORRECTED, 'mentoring_attendance', (string) $attendanceId, [
+                'session_id' => $sessionId,
+                'status'     => $status,
+            ]);
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
 
         return ['ok' => true, 'attendance' => $this->present($this->findAttendanceById($attendanceId))];
     }
@@ -394,47 +444,75 @@ final class AttendanceService
         $now   = $nowUtc ?? TimeService::toStorage(TimeService::now());
         $id    = (int) $session['id'];
 
-        $members = $this->eligibleParticipantIds((int) $session['group_id'], (string) $session['planned_date']);
-        $created = 0;
+        // BR-09 / Bab 9: finalisasi idempoten dan seluruh barisnya (Alpa, log,
+        // status sesi, audit) berada dalam satu transaksi. Klaim sesi lebih
+        // dulu dengan syarat status masih scheduled agar dua proses yang
+        // berjalan bersamaan tidak saling menimpa.
+        $this->db->transBegin();
 
-        foreach ($members as $userId) {
-            if ($this->findAttendance($id, $userId) !== null) {
-                continue;
+        try {
+            $this->db->table('mentoring_sessions')
+                ->where('id', $id)
+                ->where('status', 'scheduled')
+                ->update([
+                    'status'       => 'closed',
+                    'finalized_at' => $now,
+                    'updated_at'   => $now,
+                ]);
+
+            if ($this->db->affectedRows() < 1) {
+                // Sudah ditutup atau dibatalkan proses lain.
+                $this->db->transCommit();
+
+                return 0;
             }
 
-            $this->db->table('mentoring_attendances')->insert([
-                'session_id'        => $id,
-                'user_id'           => $userId,
-                'group_id_snapshot' => (int) $session['group_id'],
-                'status'            => AttendanceStatus::ABSENT,
-                'reason'            => 'Tidak mengisi hingga sesi ditutup',
-                'recorded_by'       => null,
-                'recorded_at'       => $now,
-                'is_late'           => 0,
-                'device_hash'       => null,
-                'is_flagged'        => 0,
-                'created_at'        => $now,
-                'updated_at'        => $now,
+            $members = $this->eligibleParticipantIds((int) $session['group_id'], (string) $session['planned_date']);
+            $created = 0;
+
+            foreach ($members as $userId) {
+                if ($this->findAttendance($id, $userId) !== null) {
+                    continue;
+                }
+
+                // Insert tanpa menggagalkan transaksi bila scan peserta tiba
+                // bersamaan dan lebih dulu menyimpan barisnya (BR-09).
+                $this->db->table('mentoring_attendances')->ignore(true)->insert([
+                    'session_id'        => $id,
+                    'user_id'           => $userId,
+                    'group_id_snapshot' => (int) $session['group_id'],
+                    'status'            => AttendanceStatus::ABSENT,
+                    'reason'            => 'Tidak mengisi hingga sesi ditutup',
+                    'recorded_by'       => null,
+                    'recorded_at'       => $now,
+                    'is_late'           => 0,
+                    'device_hash'       => null,
+                    'is_flagged'        => 0,
+                    'created_at'        => $now,
+                    'updated_at'        => $now,
+                ]);
+
+                if ($this->db->affectedRows() < 1) {
+                    continue;
+                }
+
+                $attendanceId = (int) $this->db->insertID();
+
+                $this->logChange($attendanceId, null, AttendanceStatus::ABSENT, 'finalisasi otomatis', null, $now);
+
+                $created++;
+            }
+
+            $this->audit->log(null, AuditLogger::SESSION_FINALIZED, 'mentoring_session', (string) $id, [
+                'absent_created' => $created,
             ]);
 
-            $attendanceId = (int) $this->db->insertID();
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
 
-            $this->logChange($attendanceId, null, AttendanceStatus::ABSENT, 'finalisasi otomatis', null, $now);
-
-            $created++;
+            throw $e;
         }
-
-        $this->db->table('mentoring_sessions')
-            ->where('id', $id)
-            ->update([
-                'status'       => 'closed',
-                'finalized_at' => $now,
-                'updated_at'   => $now,
-            ]);
-
-        $this->audit->log(null, AuditLogger::SESSION_FINALIZED, 'mentoring_session', (string) $id, [
-            'absent_created' => $created,
-        ]);
 
         return $created;
     }
@@ -465,13 +543,23 @@ final class AttendanceService
 
         $stamp = TimeService::toStorage(TimeService::now());
 
-        $this->db->table('mentoring_sessions')
-            ->where('id', $sessionId)
-            ->update(['headcount' => $headcount, 'updated_at' => $stamp]);
+        $this->db->transBegin();
 
-        $this->audit->log((int) $actor['id'], AuditLogger::HEADCOUNT_SET, 'mentoring_session', (string) $sessionId, [
-            'headcount' => $headcount,
-        ]);
+        try {
+            $this->db->table('mentoring_sessions')
+                ->where('id', $sessionId)
+                ->update(['headcount' => $headcount, 'updated_at' => $stamp]);
+
+            $this->audit->log((int) $actor['id'], AuditLogger::HEADCOUNT_SET, 'mentoring_session', (string) $sessionId, [
+                'headcount' => $headcount,
+            ]);
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
 
         return ['ok' => true, 'session' => $this->sessions->present($this->sessions->find($sessionId))];
     }
@@ -576,7 +664,7 @@ final class AttendanceService
      *
      * @param array<string, mixed> $actor
      *
-     * @return array{ok: bool, error?: string, status?: int, attendances?: list<array<string, mixed>>, session?: array<string, mixed>}
+     * @return array{ok: bool, error?: string, status?: int, attendances?: list<array<string, mixed>>, session?: array<string, mixed>, summary?: array{headcount: int|null, hadir_count: int, difference: int|null, headcount_label: string}}
      */
     public function listForSession(array $actor, int $sessionId): array
     {
@@ -592,10 +680,26 @@ final class AttendanceService
             ->get()
             ->getResultArray();
 
+        $attendances = array_map(fn (array $r): array => $this->present($r), $rows);
+
+        // FR-MNT-12: ringkasan headcount fisik vs hadir sistem untuk layar sesi.
+        $hadirCount = count(array_filter(
+            $attendances,
+            static fn (array $row): bool => $row['status'] === AttendanceStatus::PRESENT
+        ));
+        $headcount  = $session['headcount'] === null ? null : (int) $session['headcount'];
+        $difference = $headcount === null ? null : $headcount - $hadirCount;
+
         return [
             'ok'          => true,
             'session'     => $this->sessions->present($session),
-            'attendances' => array_map(fn (array $r): array => $this->present($r), $rows),
+            'attendances' => $attendances,
+            'summary'     => [
+                'headcount'       => $headcount,
+                'hadir_count'     => $hadirCount,
+                'difference'      => $difference,
+                'headcount_label' => $headcount === null ? 'Jumlah belum dikonfirmasi' : (string) $difference,
+            ],
         ];
     }
 

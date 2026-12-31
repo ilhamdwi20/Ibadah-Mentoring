@@ -59,16 +59,66 @@ final class AttendanceReportService
             ];
         }
 
-        $sessions = $this->closedSessions($groupId, $periodStart, $periodEnd);
-        $sessionIds = array_map(static fn (array $r): int => (int) $r['id'], $sessions);
+        $errors = [];
 
-        $participants = $this->attendance->eligibleParticipantIds($groupId, $periodEnd);
+        if (! $this->isDate($periodStart)) {
+            $errors['period_start'] = ['period_start harus berformat YYYY-MM-DD.'];
+        }
+
+        if (! $this->isDate($periodEnd)) {
+            $errors['period_end'] = ['period_end harus berformat YYYY-MM-DD.'];
+        }
+
+        if ($errors === [] && $periodStart > $periodEnd) {
+            $errors['period_end'] = ['period_end harus sama dengan atau sesudah period_start.'];
+        }
+
+        if ($errors !== []) {
+            return ['ok' => false, 'error' => 'VALIDATION_ERROR', 'status' => 422, 'fields' => $errors];
+        }
+
+        $sessions = $this->closedSessions($groupId, $periodStart, $periodEnd);
+
+        // BR-10: pembagi tiap peserta hanya sesi closed di mana ia adalah
+        // peserta pada tanggal sesi (BR-02). Peserta yang bergabung di tengah
+        // periode tidak dihitung untuk sesi sebelum ia bergabung, dan peserta
+        // yang keluar di tengah periode tetap tampil untuk sesi yang diikutinya.
+        $participants       = [];
+        $eligibleBySession  = [];
+
+        foreach ($sessions as $session) {
+            $sessionId = (int) $session['id'];
+            $eligible  = $this->attendance->eligibleParticipantIds($groupId, (string) $session['planned_date']);
+            $eligibleBySession[$sessionId] = array_fill_keys($eligible, true);
+
+            foreach ($eligible as $userId) {
+                $participants[$userId] = true;
+            }
+        }
+
+        // Peserta yang aktif pada akhir periode tetap tampil; tanpa sesi
+        // yang diikutinya, persentasenya "—" (bukan 0%).
+        foreach ($this->attendance->eligibleParticipantIds($groupId, $periodEnd) as $userId) {
+            $participants[$userId] = true;
+        }
+
+        ksort($participants);
 
         $rows = [];
 
-        foreach ($participants as $userId) {
-            $counts = $this->countsFor($userId, $sessionIds);
-            $closed = count($sessionIds);
+        foreach (array_keys($participants) as $userId) {
+            $userSessionIds = [];
+
+            foreach ($sessions as $session) {
+                $sessionId = (int) $session['id'];
+
+                if (isset($eligibleBySession[$sessionId][$userId])) {
+                    $userSessionIds[] = $sessionId;
+                }
+            }
+
+            $counts = $this->countsFor($userId, $userSessionIds);
+            $closed = count($userSessionIds);
 
             $rows[] = [
                 'user_id'    => $userId,
@@ -279,6 +329,12 @@ final class AttendanceReportService
         $moment = new \DateTimeImmutable($date . ' ' . $time, new \DateTimeZone($timezone));
 
         return TimeService::toStorage($moment);
+    }
+
+    private function isDate(string $value): bool
+    {
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $m) === 1
+            && checkdate((int) $m[2], (int) $m[3], (int) $m[1]);
     }
 
     private function userName(int $userId): string

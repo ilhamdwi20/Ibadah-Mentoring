@@ -3,6 +3,7 @@
 namespace App\Controllers\Api\V1;
 
 use App\Libraries\AttendanceStatus;
+use App\Libraries\RateLimiter;
 use App\Services\AttendanceService;
 use App\Services\SessionService;
 use CodeIgniter\HTTP\ResponseInterface;
@@ -92,6 +93,23 @@ class MentoringParticipantController extends BaseApiController
             return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
         }
 
+        // SEC-09: scan dibatasi 10 permintaan per menit per akun, bukan per IP.
+        $limit = (new RateLimiter())->attempt(
+            'scan:' . (int) $actor['id'],
+            (int) config('Auth')->scanMaxAttemptsPerMinute,
+            60
+        );
+
+        if ($limit['limited']) {
+            $this->response->setHeader('Retry-After', (string) $limit['retry_after']);
+
+            return $this->fail(
+                'TOO_MANY_ATTEMPTS',
+                'Terlalu banyak percobaan scan. Coba lagi beberapa saat lagi.',
+                429
+            );
+        }
+
         $payload = $this->payload();
 
         $qr         = (string) ($payload['qr'] ?? '');
@@ -165,6 +183,7 @@ class MentoringParticipantController extends BaseApiController
             'SESSION_CLOSED'    => 'Sesi sudah tertutup.',
             'INVALID_QR'        => 'QR sudah kedaluwarsa. Pindai ulang.',
             'ATTENDANCE_LOCKED' => 'Status kehadiran tidak dapat diubah.',
+            'TOO_MANY_ATTEMPTS' => 'Terlalu banyak percobaan scan. Coba lagi beberapa saat lagi.',
             default             => 'Permintaan tidak dapat diproses.',
         };
     }

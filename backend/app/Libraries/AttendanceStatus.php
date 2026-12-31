@@ -71,11 +71,15 @@ final class AttendanceStatus
         return $from !== $to;
     }
 
+    /** PO-08: penanda terlambat bila tercatat lebih dari 15 menit sesudah mulai. */
+    public const LATE_AFTER_MINUTES = 15;
+
     /**
      * Status yang menandai peserta terlambat.
      *
-     * Terlambat adalah status hadir yang dicatat sesudah start_at, bukan
-     * sesudah end_at (BR-10 melaporkan jumlah terlambat).
+     * PO-08: terlambat adalah status hadir yang dicatat lebih dari 15 menit
+     * sesudah start_at (bukan sekadar lewat start_at, dan bukan sesudah
+     * end_at). Persentase kehadiran tidak terpengaruh.
      */
     public static function isLate(string $status, \DateTimeImmutable $recordedAt, array $session): bool
     {
@@ -83,7 +87,9 @@ final class AttendanceStatus
             return false;
         }
 
-        return $recordedAt > TimeService::fromStorage((string) $session['start_at']);
+        $start = TimeService::fromStorage((string) $session['start_at']);
+
+        return $recordedAt > $start->modify(sprintf('+%d minutes', self::LATE_AFTER_MINUTES));
     }
 
     /**

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Ibadah Mentoring API
-  version: "1.2.0-fase2"
+  version: "1.2.1-fase2"
   description: |
     REST API untuk platform Ibadah Mentoring. Spesifikasi ini mencakup endpoint
     Fase 1 (Fondasi): autentikasi, persetujuan privasi, RBAC dan scoping kelompok,
@@ -464,6 +464,7 @@ paths:
         "200": { description: Daftar sesi; qr_secret tidak pernah dikirim (SEC-08) }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       tags: [Mentoring, Admin]
       summary: Buat sesi; grace_end_at dan siklus diisi sistem (FR-MNT-01, BR-03, BR-08)
@@ -550,7 +551,7 @@ paths:
               type: object
               required: [reason]
               properties:
-                reason: { type: string }
+                reason: { type: string, maxLength: 255 }
       responses:
         "200": { description: Sesi dibatalkan; keluar dari pembagi laporan (BR-10) }
         "401": { $ref: "#/components/responses/Unauthorized" }
@@ -602,7 +603,12 @@ paths:
           required: true
           schema: { type: integer }
       responses:
-        "200": { description: Daftar kehadiran }
+        "200":
+          description: |
+            Daftar kehadiran. `meta.session` memuat sesi (termasuk `headcount`);
+            `meta.headcount_summary` memuat `headcount`, `hadir_count`,
+            `difference` (headcount - hadir, null bila headcount belum diisi),
+            dan `headcount_label` ("Jumlah belum dikonfirmasi" bila belum diisi).
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -703,9 +709,14 @@ paths:
         "200":
           description: |
             Rekap per peserta dan ringkasan per sesi. `percentage_label` berisi "—"
-            bila tidak ada sesi closed (bukan 0%). `status_label` Sementara atau Final.
+            bila tidak ada sesi closed yang diikuti peserta (bukan 0%). Pembagi tiap
+            peserta (`sesi_closed`) hanya sesi closed yang tidak dibatalkan di mana
+            ia adalah peserta pada tanggal sesi (BR-02, BR-10), sehingga peserta yang
+            bergabung atau keluar di tengah periode tidak dihitung untuk sesi di luar
+            keanggotaannya. `status_label` Sementara atau Final.
             `session_rows[].headcount_label` berisi "Jumlah belum dikonfirmasi" bila
-            headcount belum diisi.
+            headcount belum diisi. `period_start`/`period_end` wajib tanggal valid
+            YYYY-MM-DD dengan `period_start <= period_end` (422 bila tidak).
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -790,7 +801,8 @@ paths:
         Menerima bucket QR sekarang dan sebelumnya (jeda network). Scan ulang pada
         sesi yang sama tidak menggandakan baris. Perangkat bersama dengan peserta
         lain pada sesi yang sama ditandai `is_flagged` (FR-MNT-06) bila
-        pengaturan `enable_device_flag` aktif.
+        pengaturan `enable_device_flag` aktif. Dibatasi 10 permintaan per menit
+        per akun (SEC-09); kelebihan dibalas 429 dengan header `Retry-After`.
       security: [{ bearerAuth: [] }]
       requestBody:
         required: true
@@ -809,6 +821,7 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: Sesi belum dibuka, sudah tertutup, atau QR tidak valid }
         "422": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
   /mentoring/sessions/{id}/excuse:
     post:
       tags: [Mentoring]

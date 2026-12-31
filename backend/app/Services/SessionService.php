@@ -121,33 +121,43 @@ final class SessionService
         // Sesi terikat pada siklus yang memuat tanggal rencana awalnya (BR-03).
         $cycle = $this->cycles->ensureCycleForDate($groupId, $plannedDate, $stamp);
 
-        $this->db->table('mentoring_sessions')->insert([
-            'group_id'    => $groupId,
-            'cycle_id'    => $cycle['id'],
-            'title'       => $title,
-            'planned_date' => $plannedDate,
-            'start_at'    => $startUtc,
-            'end_at'      => $endUtc,
-            'grace_end_at' => SessionPhase::graceEndFor($endUtc),
-            'timezone'    => $timezone,
-            'status'      => 'scheduled',
-            // SEC-08: 32 byte acak per sesi, tidak pernah dikirim ke klien.
-            'qr_secret'   => random_bytes(32),
-            'speaker'     => $speaker === '' ? null : $speaker,
-            'notes'       => $notes,
-            'created_at'  => $stamp,
-            'updated_at'  => $stamp,
-        ]);
+        $this->db->transBegin();
 
-        $sessionId = (int) $this->db->insertID();
+        try {
+            $this->db->table('mentoring_sessions')->insert([
+                'group_id'    => $groupId,
+                'cycle_id'    => $cycle['id'],
+                'title'       => $title,
+                'planned_date' => $plannedDate,
+                'start_at'    => $startUtc,
+                'end_at'      => $endUtc,
+                'grace_end_at' => SessionPhase::graceEndFor($endUtc),
+                'timezone'    => $timezone,
+                'status'      => 'scheduled',
+                // SEC-08: 32 byte acak per sesi, tidak pernah dikirim ke klien.
+                'qr_secret'   => random_bytes(32),
+                'speaker'     => $speaker === '' ? null : $speaker,
+                'notes'       => $notes,
+                'created_at'  => $stamp,
+                'updated_at'  => $stamp,
+            ]);
 
-        $this->audit->log(
-            (int) $actor['id'],
-            AuditLogger::SESSION_CREATED,
-            'mentoring_session',
-            (string) $sessionId,
-            ['group_id' => $groupId]
-        );
+            $sessionId = (int) $this->db->insertID();
+
+            $this->audit->log(
+                (int) $actor['id'],
+                AuditLogger::SESSION_CREATED,
+                'mentoring_session',
+                (string) $sessionId,
+                ['group_id' => $groupId]
+            );
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
 
         $session = $this->find($sessionId);
 
@@ -260,15 +270,25 @@ final class SessionService
         // BR-03: jadwal ulang tidak memindahkan sesi ke siklus lain.
         $updates['updated_at'] = TimeService::toStorage(TimeService::now());
 
-        $this->db->table('mentoring_sessions')->where('id', $sessionId)->update($updates);
+        $this->db->transBegin();
 
-        $this->audit->log(
-            (int) $actor['id'],
-            AuditLogger::SESSION_UPDATED,
-            'mentoring_session',
-            (string) $sessionId,
-            ['changed' => array_keys($updates)]
-        );
+        try {
+            $this->db->table('mentoring_sessions')->where('id', $sessionId)->update($updates);
+
+            $this->audit->log(
+                (int) $actor['id'],
+                AuditLogger::SESSION_UPDATED,
+                'mentoring_session',
+                (string) $sessionId,
+                ['changed' => array_keys($updates)]
+            );
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
 
         return ['ok' => true, 'session' => $this->present($this->find($sessionId))];
     }
@@ -301,28 +321,47 @@ final class SessionService
             ];
         }
 
+        if (mb_strlen($reason) > 255) {
+            return [
+                'ok'     => false,
+                'error'  => 'VALIDATION_ERROR',
+                'status' => 422,
+                'fields' => ['reason' => ['Alasan pembatalan maksimal 255 karakter.']],
+            ];
+        }
+
         if ($session['status'] === 'cancelled') {
             return ['ok' => false, 'error' => 'ALREADY_CANCELLED', 'status' => 409];
         }
 
         $stamp = TimeService::toStorage(TimeService::now());
 
-        $this->db->table('mentoring_sessions')
-            ->where('id', $sessionId)
-            ->update([
-                'status'        => 'cancelled',
-                'cancel_reason' => $reason,
-                'cancelled_at'  => $stamp,
-                'updated_at'    => $stamp,
-            ]);
+        $this->db->transBegin();
 
-        $this->audit->log(
-            (int) $actor['id'],
-            AuditLogger::SESSION_CANCELLED,
-            'mentoring_session',
-            (string) $sessionId,
-            ['reason' => $reason]
-        );
+        try {
+            $this->db->table('mentoring_sessions')
+                ->where('id', $sessionId)
+                ->update([
+                    'status'        => 'cancelled',
+                    'cancel_reason' => $reason,
+                    'cancelled_at'  => $stamp,
+                    'updated_at'    => $stamp,
+                ]);
+
+            $this->audit->log(
+                (int) $actor['id'],
+                AuditLogger::SESSION_CANCELLED,
+                'mentoring_session',
+                (string) $sessionId,
+                ['reason' => $reason]
+            );
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
 
         return ['ok' => true, 'session' => $this->present($this->find($sessionId))];
     }
@@ -565,8 +604,24 @@ final class SessionService
             && checkdate((int) substr($value, 5, 2), (int) substr($value, 8, 2), (int) substr($value, 0, 4));
     }
 
+    /**
+     * Tanggal dan jam harus benar-benar ada (bukan 2026-02-30 atau 25:99)
+     * supaya DateTimeImmutable tidak melempar exception atau menggeser hari.
+     */
     private function isDateTime(string $value): bool
     {
-        return $value !== '' && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2})?$/', $value) === 1;
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})(?::(\d{2}))?$/', $value, $m) !== 1) {
+            return false;
+        }
+
+        if (! checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+            return false;
+        }
+
+        if ((int) $m[4] > 23 || (int) $m[5] > 59) {
+            return false;
+        }
+
+        return ($m[6] ?? '') === '' || (int) $m[6] <= 59;
     }
 }
