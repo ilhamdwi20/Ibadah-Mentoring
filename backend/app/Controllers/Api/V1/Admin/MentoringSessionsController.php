@@ -167,6 +167,38 @@ class MentoringSessionsController extends BaseApiController
     }
 
     /**
+     * POST /api/v1/mentoring/sessions/{id}/finalize (FR-MNT-05, FR-MNT-10)
+     *
+     * Finalisasi manual sesudah grace_end_at lewat. Idempoten: sesi yang sudah
+     * closed dijawab 200 dengan absent_created = 0; sebelum grace berakhir
+     * ditolak 409 karena peserta masih boleh mengisi sendiri.
+     */
+    public function finalize(int $id): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $result = (new AttendanceService())->finalizeManually($actor, $id);
+
+        if (! $result['ok']) {
+            return $this->fail(
+                $result['error'],
+                $this->messageFor($result['error']),
+                $result['status'],
+                $result['fields'] ?? []
+            );
+        }
+
+        return $this->ok([
+            'session'        => $result['session'],
+            'absent_created' => $result['absent_created'],
+        ]);
+    }
+
+    /**
      * GET /api/v1/mentoring/sessions/{id}/qr (FR-MNT-02, BR-07, SEC-08)
      *
      * Hanya pembina kelompok yang bisa memintanya. Cache-Control: no-store.
@@ -444,6 +476,7 @@ class MentoringSessionsController extends BaseApiController
             'VALIDATION_ERROR' => 'Data tidak valid.',
             'SESSION_CLOSED'   => 'Sesi sudah tertutup.',
             'SESSION_NOT_OPEN' => 'Sesi belum dibuka atau sudah tertutup.',
+            'SESSION_NOT_CLOSED' => 'Sesi belum melewati masa grace; finalisasi belum dapat dilakukan.',
             'ALREADY_CANCELLED' => 'Sesi sudah dibatalkan.',
             'ATTENDANCE_LOCKED' => 'Status kehadiran tidak dapat diubah.',
             'NO_CHANGE'        => 'Status kehadiran sudah sama.',

@@ -44,15 +44,33 @@ Audit Fase 2: penutupan celah yang terlewat dari PRD v1.1 dan AGENT_PROMPT.
   ambang terlambat, pembagi laporan per keanggotaan, validasi tanggal/jam,
   batas alasan, ringkasan headcount, dan keamanan sel Excel.
 
+### Ditambahkan (kontrak rute Fase 2 diselaraskan dengan PRD Bab 9)
+
+- Rute `/mentoring/...` untuk pembina dipertahankan sebagai satu-satunya
+  kontrak (tanpa alias ganda) dan tabel kontrak PRD Bab 9 diselaraskan dengan
+  rute yang berjalan; `docs/api-openapi.yaml` (`1.3.0-fase2`) menjadi rincian
+  resmi. Alasan: alias ganda menyulitkan frontend dan pengujian, sedangkan
+  payload/kode error scan memang sudah lebih ketat daripada contoh lama PRD
+  (404 di luar cakupan sesuai SEC-02, `qr` tunggal berisi session_id + token).
+- `POST /api/v1/mentoring/sessions/{id}/finalize`: finalisasi manual pembina,
+  hanya sesudah `grace_end_at` lewat; sebelum itu 409 `SESSION_NOT_CLOSED`,
+  sesi batal 409 `ALREADY_CANCELLED`, sesi yang sudah closed dijawab 200
+  idempoten dengan `absent_created = 0`.
+- `GET /api/v1/mentoring/attendance/history`: riwayat kehadiran peserta
+  sendiri (filter `status`, paginasi), berisi data sesi dengan waktu lokal.
+- `GET /api/v1/cycles`: daftar siklus kelompok dalam cakupan aktor (pembina,
+  super admin, peserta) dengan filter `group_id` dan paginasi.
+- `POST /api/v1/mentoring/scan` menambahkan `already_recorded` pada `data`.
+- Pengujian: 3 test tambahan (`MentoringTest` kini 52 test) untuk
+  `already_recorded`, finalisasi manual (fase, idempoten, batal, di luar
+  cakupan), dan riwayat kehadiran peserta.
+
 ### Diketahui belum dikerjakan (di luar cakupan Fase 2 atau menyusul)
 
 - FR-MNT-09 (kode input pendek manual berkala) dan FR-MNT-13 (lampiran bukti
   izin/sakit) berprioritas P2.
 - Label "Final (dikoreksi)" (BR-11) dan pembekuan snapshot (BR-18) menyusul
   bersama Snapshot Laporan Final di Fase 3.
-- Selisih penamaan rute dengan tabel kontrak PRD Bab 9 (mis. rute pembina
-  berada di `/mentoring/...`, bukan `/admin/mentoring/...`; belum ada endpoint
-  `POST .../finalize` manual, `GET /cycles`, dan `GET /mentoring/attendance/history`).
 
 ## [0.2.0] - 2026-12-31
 

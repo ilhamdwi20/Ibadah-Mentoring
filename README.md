@@ -86,8 +86,13 @@ php spark ihm:finalize-sessions
 ```
 
 Perintah ini idempoten: sesi yang sudah `closed` atau `cancelled` tidak
-diproses ulang. Ekspor laporan tersedia di
-`GET /api/v1/mentoring/reports/attendance/export?format=xlsx|pdf`.
+diproses ulang. Pembina juga dapat memfinalisasi manual lewat
+`POST /api/v1/mentoring/sessions/{id}/finalize` sesudah `grace_end_at` lewat.
+Ekspor laporan tersedia di
+`GET /api/v1/mentoring/reports/attendance/export?format=xlsx|pdf`; daftar
+siklus kelompok di `GET /api/v1/cycles`; riwayat kehadiran peserta di
+`GET /api/v1/mentoring/attendance/history`. Kontrak rute lengkap ada di
+`docs/api-openapi.yaml`.
 
 Catatan Fase 2: lampiran bukti izin/sakit (FR-MNT-13, P2) dan kode input
 pendek manual (FR-MNT-09, P2) belum diimplementasikan; skema

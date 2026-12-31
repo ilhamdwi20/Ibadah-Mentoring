@@ -1227,6 +1227,142 @@ final class MentoringTest extends Fase1TestCase
         $this->assertStringNotContainsString('<f>', $result['binary']);
     }
 
+    // -----------------------------------------------------------------------
+    // Kontrak rute Fase 2: finalize manual, already_recorded, riwayat peserta
+    // -----------------------------------------------------------------------
+
+    public function testScanReportsAlreadyRecordedOnRepeat(): void
+    {
+        [$groupId, $mentor, $sessionId, $userId] = $this->scenario();
+        $user = db_connect()->table('users')->where('id', $userId)->get()->getRowArray();
+
+        TimeService::freeze('2026-01-05 02:05:00');
+
+        $service = new AttendanceService();
+        $qr      = $this->currentQrFor($sessionId);
+
+        $first = $service->scan($user, $qr);
+        $this->assertTrue($first['ok']);
+        $this->assertFalse($first['already_recorded']);
+        $this->assertFalse($first['attendance']['is_late']);
+
+        // Scan ulang: baris tidak bertambah, already_recorded true.
+        $second = $service->scan($user, $qr);
+        $this->assertTrue($second['ok']);
+        $this->assertTrue($second['already_recorded']);
+        $this->assertSame($first['attendance']['id'], $second['attendance']['id']);
+
+        $this->assertSame(
+            1,
+            db_connect()->table('mentoring_attendances')->where('session_id', $sessionId)->countAllResults()
+        );
+    }
+
+    public function testManualFinalizeOnlyAfterGraceAndIsIdempotent(): void
+    {
+        [$groupId, $mentor, $sessionId, $userId] = $this->scenario();
+
+        $other = $this->makeUser('peserta_lain');
+        $this->addMembership($other['id'], $groupId, '2026-01-01');
+
+        $user    = db_connect()->table('users')->where('id', $userId)->get()->getRowArray();
+        $service = new AttendanceService();
+
+        // Fase grace (end 04:00, grace_end 04:15): finalisasi ditolak karena
+        // peserta masih boleh mengisi sendiri.
+        TimeService::freeze('2026-01-05 04:10:00');
+        $early = $service->finalizeManually($mentor, $sessionId);
+        $this->assertFalse($early['ok']);
+        $this->assertSame(409, $early['status']);
+        $this->assertSame('SESSION_NOT_CLOSED', $early['error']);
+
+        $session = db_connect()->table('mentoring_sessions')->where('id', $sessionId)->get()->getRowArray();
+        $this->assertSame('scheduled', $session['status']);
+
+        // Satu peserta scan pada masa grace; satu lagi tidak mengisi.
+        $this->assertTrue($service->scan($user, $this->currentQrFor($sessionId))['ok']);
+
+        TimeService::freeze('2026-01-05 04:15:01');
+        $final = $service->finalizeManually($mentor, $sessionId);
+        $this->assertTrue($final['ok']);
+        $this->assertSame(1, $final['absent_created']);
+        $this->assertSame('closed', $final['session']['status']);
+        $this->assertNotNull($final['session']['finalized_at']);
+
+        $absent = db_connect()->table('mentoring_attendances')
+            ->where('session_id', $sessionId)
+            ->where('user_id', (int) $other['id'])
+            ->get()
+            ->getRowArray();
+        $this->assertSame('alpa', $absent['status']);
+        $this->assertSame('Tidak mengisi hingga sesi ditutup', $absent['reason']);
+        $this->assertNull($absent['recorded_by']);
+
+        $logCount = db_connect()->table('mentoring_attendance_logs')
+            ->where('attendance_id', (int) $absent['id'])
+            ->countAllResults();
+        $this->assertSame(1, $logCount);
+
+        // Idempoten: panggilan kedua tidak membuat baris atau log baru.
+        $again = $service->finalizeManually($mentor, $sessionId);
+        $this->assertTrue($again['ok']);
+        $this->assertSame(0, $again['absent_created']);
+        $this->assertSame(
+            2,
+            db_connect()->table('mentoring_attendances')->where('session_id', $sessionId)->countAllResults()
+        );
+
+        // Sesi batal ditolak 409; pembina lain di luar cakupan 404 (SEC-02).
+        $cancelledSession = $this->makeSession($groupId);
+        $cancelledId      = (int) $cancelledSession['id'];
+        (new SessionService())->cancel($mentor, $cancelledId, 'Dibatalkan');
+
+        $cancelled = $service->finalizeManually($mentor, $cancelledId);
+        $this->assertFalse($cancelled['ok']);
+        $this->assertSame(409, $cancelled['status']);
+        $this->assertSame('ALREADY_CANCELLED', $cancelled['error']);
+
+        $stranger = $this->makeUser('mentor_lain', 'admin');
+        $outside  = $service->finalizeManually($stranger, $sessionId);
+        $this->assertFalse($outside['ok']);
+        $this->assertSame(404, $outside['status']);
+    }
+
+    public function testParticipantAttendanceHistoryListsOnlyOwnRecords(): void
+    {
+        [$groupId, $mentor, $sessionId, $userId] = $this->scenario();
+
+        $other = $this->makeUser('peserta_lain');
+        $this->addMembership($other['id'], $groupId, '2026-01-01');
+
+        $user = db_connect()->table('users')->where('id', $userId)->get()->getRowArray();
+
+        TimeService::freeze('2026-01-05 02:05:00');
+
+        $service = new AttendanceService();
+        $this->assertTrue($service->scan($user, $this->currentQrFor($sessionId))['ok']);
+
+        $excused = $service->setOwnReason($other, $sessionId, AttendanceStatus::EXCUSED, 'Keperluan keluarga');
+        $this->assertTrue($excused['ok']);
+
+        $history = $service->historyForParticipant($userId);
+        $this->assertCount(1, $history);
+        $this->assertSame($sessionId, $history[0]['session_id']);
+        $this->assertSame('hadir', $history[0]['status']);
+        $this->assertSame('Sesi Mentoring', $history[0]['session']['title']);
+        $this->assertSame('2026-01-05', $history[0]['session']['planned_date']);
+        // Waktu lokal zona kelompok (BR-01): 02:00 UTC = 09:00 WIB.
+        $this->assertSame('2026-01-05 09:00:00', $history[0]['session']['start_at']);
+        $this->assertArrayNotHasKey('qr_secret', $history[0]['session']);
+
+        $this->assertSame([], $service->historyForParticipant($userId, ['status' => AttendanceStatus::EXCUSED]));
+
+        $otherHistory = $service->historyForParticipant((int) $other['id']);
+        $this->assertCount(1, $otherHistory);
+        $this->assertSame('izin', $otherHistory[0]['status']);
+        $this->assertSame('Keperluan keluarga', $otherHistory[0]['reason']);
+    }
+
     /**
      * Satu kelompok, satu pembina, satu peserta, satu sesi closed dengan hadir.
      *

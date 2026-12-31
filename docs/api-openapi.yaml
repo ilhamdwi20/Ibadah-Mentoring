@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Ibadah Mentoring API
-  version: "1.2.1-fase2"
+  version: "1.3.0-fase2"
   description: |
     REST API untuk platform Ibadah Mentoring. Spesifikasi ini mencakup endpoint
     Fase 1 (Fondasi): autentikasi, persetujuan privasi, RBAC dan scoping kelompok,
@@ -443,6 +443,52 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /cycles:
+    get:
+      tags: [Mentoring]
+      summary: Siklus kelompok dalam cakupan aktor (FR-RPT-01, YMY-01; BR-03, BR-17)
+      description: |
+        Pembina/super admin melihat siklus kelompok yang dikelola; peserta
+        melihat siklus kelompok tempat ia terdaftar. Filter `group_id` di luar
+        cakupan menghasilkan daftar kosong (SEC-02).
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: group_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200":
+          description: Daftar siklus, terbaru lebih dulu
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        group_id: { type: integer }
+                        group_name: { type: string }
+                        start_date: { type: string, format: date }
+                        end_date: { type: string, format: date }
+                        is_transition: { type: boolean }
+                        created_at: { type: string }
+                        updated_at: { type: string }
+                  meta:
+                    type: object
+                    properties:
+                      page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                      pages: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   # -------------------------------------------------------------------------
   # Fase 2 - Mentoring (FR-MNT-01..14, FR-RPT-01..06, BR-03, BR-07..BR-11, BR-13, BR-17)
   # -------------------------------------------------------------------------
@@ -559,6 +605,38 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { description: Sesi sudah dibatalkan }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/sessions/{id}/finalize:
+    post:
+      tags: [Mentoring, Admin]
+      summary: Finalisasi manual sesi sesudah grace_end_at (FR-MNT-05, FR-MNT-10)
+      description: |
+        Menutup sesi dan menandai Alpa peserta yang belum berstatus, sama seperti
+        job `php spark ihm:finalize-sessions`. Idempoten: sesi yang sudah `closed`
+        dijawab 200 dengan `absent_created = 0`. Sebelum `grace_end_at` lewat
+        ditolak 409 `SESSION_NOT_CLOSED` karena peserta masih boleh mengisi.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Sesi difinalisasi
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      session: { type: object }
+                      absent_created: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Sesi dibatalkan atau belum melewati grace_end_at }
   /mentoring/sessions/{id}/qr:
     get:
       tags: [Mentoring, Admin]
@@ -815,12 +893,30 @@ paths:
                 qr: { type: string, example: "IHM1.12.a1b2c3d4e5f6" }
                 device_hash: { type: string, pattern: "^[a-fA-F0-9]{64}$" }
       responses:
-        "200": { description: Kehadiran tercatat }
+        "200":
+          description: |
+            Kehadiran tercatat. `data` berisi baris kehadiran (`status`, `is_late`,
+            `is_flagged`, ...) ditambah `already_recorded` (true bila scan ulang
+            mengembalikan hasil pertama).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      session_id: { type: integer }
+                      status: { type: string, enum: [hadir] }
+                      is_late: { type: boolean }
+                      is_flagged: { type: boolean }
+                      already_recorded: { type: boolean }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { description: Sesi belum dibuka, sudah tertutup, atau QR tidak valid }
-        "422": { $ref: "#/components/responses/ValidationError" }
+        "404": { description: Sesi tidak ada atau di luar cakupan peserta (NOT_FOUND) }
+        "409": { description: Sesi belum dibuka, sudah tertutup, atau status terkunci (SESSION_NOT_OPEN, ATTENDANCE_LOCKED) }
+        "422": { description: QR kedaluwarsa/tidak valid (INVALID_QR) atau format data salah }
         "429": { $ref: "#/components/responses/TooManyRequests" }
   /mentoring/sessions/{id}/excuse:
     post:
@@ -873,6 +969,26 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /mentoring/attendance/history:
+    get:
+      tags: [Mentoring]
+      summary: Riwayat kehadiran milik peserta sendiri (FR-MNT-03, FR-MNT-04)
+      description: |
+        Hanya baris yang sudah tercatat (hadir, izin, sakit, alpa) milik aktor,
+        terbaru lebih dulu. Tiap item memuat baris kehadiran dan objek `session`
+        (judul, tanggal, waktu lokal zona kelompok, fase).
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: status
+          in: query
+          schema: { type: string, enum: [hadir, izin, sakit, alpa] }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { description: Riwayat kehadiran dengan meta paginasi }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
 components:
   securitySchemes:
     bearerAuth:

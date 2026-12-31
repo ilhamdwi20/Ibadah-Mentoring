@@ -518,7 +518,7 @@ Ada 30 tabel: 26 untuk MVP, 4 menyusul bersama fiturnya. Kolom tambahan: users.p
 
 ## 9. Kontrak REST API
 
-Semua rute berawalan /api/v1. Spesifikasi OpenAPI rinci dibuat di Fase 1 dari tabel ini.
+Semua rute berawalan /api/v1. Kontrak rinci (skema, kode error, contoh) ada di `docs/api-openapi.yaml`; tabel ini ringkasan rute yang berlaku.
 
 **Konvensi.** Sukses: objek data, dan meta untuk daftar. Gagal: code, message, fields, request\_id. Daftar memakai page, per\_page (maksimal 100), sort, dan filter terdaftar. Status: 401 belum login, 403 dilarang atau terkunci, 404 tidak ada atau di luar cakupan, 409 konflik atau tertutup, 422 input salah, 429 terlalu sering.
 
@@ -536,8 +536,9 @@ Semua rute berawalan /api/v1. Spesifikasi OpenAPI rinci dibuat di Fase 1 dari ta
 | GET, POST /bookmarks; DELETE /bookmarks/{id}; PUT /bookmarks/last-read | Login | QRN-06 |
 | POST, DELETE /push/subscriptions | Publik atau login | PRY-06, 08 |
 | GET /announcements | Login | RPT-05 |
-| GET /mentoring/sessions; GET /mentoring/attendance/history | User | MNT-03, 04 |
-| POST /mentoring/attendance/scan, /excuse, /code, /{id}/attachment | User | MNT-03, 04, 06, 09, 13 |
+| GET /mentoring/my-sessions, /mentoring/my-sessions/{id}; GET /mentoring/attendance/history | User | MNT-03, 04 |
+| POST /mentoring/scan; POST /mentoring/sessions/{id}/excuse | User | MNT-03, 04, 06 |
+| POST /mentoring/attendance/code, /mentoring/attendance/{id}/attachment | User | MNT-09, 13 (P2) |
 | GET, PUT /yaumiyah/targets | User | YMY-04, 08 |
 | GET /yaumiyah/logs; PATCH /yaumiyah/logs/{date} | User | YMY-01–03, 09 |
 | POST /yaumiyah/tilawah; DELETE /yaumiyah/tilawah/{id} | User | YMY-02, 09, QRN-07 |
@@ -548,33 +549,37 @@ Semua rute berawalan /api/v1. Spesifikasi OpenAPI rinci dibuat di Fase 1 dari ta
 | GET, POST, PATCH /admin/groups; POST, PATCH memberships; PUT mentors | Super admin | AUTH-05, 09 |
 | GET, PUT /admin/settings | Super admin | PRY-05 |
 | GET, PATCH /admin/data-requests | Admin (kelompok binaan); super admin | PRV-02 |
-| GET, POST /admin/mentoring/sessions; GET, PATCH /{id}; POST /{id}/cancel, /{id}/finalize | Admin | MNT-01, 05, 07, 10 |
-| GET /admin/mentoring/sessions/{id}/qr-token, /code | Admin | MNT-02, 09 |
-| PUT /admin/mentoring/sessions/{id}/headcount | Admin | MNT-12 |
-| GET /admin/mentoring/sessions/{id}/attendances; PUT /{id}/attendances/{userId} | Admin | MNT-07, 11 |
-| GET /admin/attendances/{id}/attachment | Admin | MNT-13 |
-| GET /admin/reports/mentoring, /admin/reports/yaumiyah (format=json, xlsx, pdf) | Admin | RPT-01–03, 06 |
-| GET /admin/early-warning | Admin | RPT-04 |
+| GET, POST /mentoring/sessions; GET, PATCH /mentoring/sessions/{id}; POST /mentoring/sessions/{id}/cancel, /mentoring/sessions/{id}/finalize | Admin | MNT-01, 05, 07, 10 |
+| GET /mentoring/sessions/{id}/qr; GET /mentoring/attendance-logs/{attendanceId} | Admin | MNT-02, 07 |
+| GET /mentoring/sessions/{id}/code | Admin | MNT-09 (P2) |
+| PUT /mentoring/sessions/{id}/headcount | Admin | MNT-12 |
+| GET /mentoring/sessions/{id}/attendances; POST /mentoring/sessions/{id}/attendances/{userId} | Admin | MNT-07, 11 |
+| GET /mentoring/attendances/{id}/attachment | Admin | MNT-13 (P2) |
+| GET /mentoring/reports/attendance, /mentoring/reports/attendance/export (format=xlsx, pdf); GET /mentoring/reports/yaumiyah (format=json, xlsx, pdf) | Admin | RPT-01–03, 06 |
+| GET /mentoring/reports/needs-greeting | Admin | RPT-04 |
 | POST, PATCH /admin/announcements | Admin | RPT-05 |
 | GET /privacy-notice; POST /admin/privacy-notices (super admin) | Publik; super admin | PRV-01 |
 | GET /admin/my-groups; GET /cycles | Admin; login | RPT-01, YMY-01 |
 | POST /admin/users/{id}/memberships, /memberships/close | Admin | AUTH-05, PRV-01 |
 | PUT /admin/users/{id}/role; field role ditolak di rute lain | Super admin | AUTH-08 |
-| PUT /admin/groups/{id}/mentoring-weekday | Super admin | MNT-14 |
+| PATCH /admin/groups/{id} (termasuk field mentoring_weekday) | Super admin | MNT-14 |
 
-Endpoint Admin juga dapat dipakai super admin. Peserta mengunduh lampirannya sendiri lewat GET /mentoring/attendance/{id}/attachment.
+Endpoint Admin juga dapat dipakai super admin. Rute bertanda (P2) baru tersedia setelah FR-MNT-09 dan FR-MNT-13 dikerjakan. Peserta mengunduh lampirannya sendiri lewat GET /mentoring/attendance/{id}/attachment.
 
 **Contoh scan**
 
 ```json
-POST /api/v1/mentoring/attendance/scan
-{ "session_id": 41, "token": "9f2c51ab07de", "install_id": "b3a1c0" }
+POST /api/v1/mentoring/scan
+{ "qr": "IHM1.41.9f2c51ab07de", "device_hash": "<64 karakter hex SHA-256 perangkat>" }
 
 200 { "data": { "status": "hadir", "is_late": false, "already_recorded": false } }
-403 { "code": "NOT_A_PARTICIPANT" }
-409 { "code": "SESSION_CLOSED" }
-422 { "code": "QR_EXPIRED" }
+404 { "code": "NOT_FOUND" }         // sesi di luar cakupan peserta (SEC-02)
+409 { "code": "SESSION_NOT_OPEN" }  // belum dibuka atau sudah tertutup
+422 { "code": "INVALID_QR" }        // QR kedaluwarsa atau tidak valid
+429 { "code": "TOO_MANY_ATTEMPTS" } // lebih dari 10 scan per menit per akun (SEC-09)
 ```
+
+`qr` sudah memuat `session_id` dan token 5 detik dalam format `IHM1.<session_id>.<token>`, sehingga `session_id` dan `token` tidak dikirim terpisah. `install_id` tidak dipakai; klien mengirim `device_hash` (hash perangkat, bukan ID mentah) untuk penanda perangkat bersama (FR-MNT-06).
 
 **Contoh simpan yaumiyah**
 

@@ -47,7 +47,7 @@ final class AttendanceService
      *
      * @param array<string, mixed> $actor
      *
-     * @return array{ok: bool, error?: string, status?: int, fields?: array<string, list<string>>, attendance?: array<string, mixed>}
+     * @return array{ok: bool, error?: string, status?: int, fields?: array<string, list<string>>, attendance?: array<string, mixed>, already_recorded?: bool}
      */
     public function scan(array $actor, string $payload, ?string $deviceHash = null): array
     {
@@ -94,9 +94,10 @@ final class AttendanceService
 
         $existing = $this->findAttendance((int) $session['id'], $userId);
 
-        // Scan ulang tidak menggandakan; status hadir tetap.
+        // Scan ulang tidak menggandakan; status hadir tetap dan hasil pertama
+        // dikembalikan dengan already_recorded = true (PRD Bab 9).
         if ($existing !== null && $existing['status'] === AttendanceStatus::PRESENT) {
-            return ['ok' => true, 'attendance' => $this->present($existing)];
+            return ['ok' => true, 'already_recorded' => true, 'attendance' => $this->present($existing)];
         }
 
         // Izin/sakit yang di-scan berubah menjadi hadir (BR-09).
@@ -165,13 +166,17 @@ final class AttendanceService
             $race = $this->findAttendance((int) $session['id'], $userId);
 
             if ($race !== null && $race['status'] === AttendanceStatus::PRESENT) {
-                return ['ok' => true, 'attendance' => $this->present($race)];
+                return ['ok' => true, 'already_recorded' => true, 'attendance' => $this->present($race)];
             }
 
             throw $e;
         }
 
-        return ['ok' => true, 'attendance' => $this->present($this->findAttendanceById($attendanceId))];
+        return [
+            'ok'               => true,
+            'already_recorded' => false,
+            'attendance'       => $this->present($this->findAttendanceById($attendanceId)),
+        ];
     }
 
     /**
@@ -518,6 +523,51 @@ final class AttendanceService
     }
 
     /**
+     * FR-MNT-05 / FR-MNT-10: finalisasi manual oleh pembina (POST .../finalize).
+     *
+     * Hanya sesudah grace_end_at lewat: selama fase terbuka/grace peserta
+     * masih berhak mengisi sendiri, jadi finalisasi ditolak 409. Sesi yang
+     * sudah closed dijawab idempoten dengan absent_created = 0; sesi batal
+     * ditolak 409. Sesi di luar cakupan -> 404 (SEC-02).
+     *
+     * @param array<string, mixed> $actor
+     *
+     * @return array{ok: bool, error?: string, status?: int, session?: array<string, mixed>, absent_created?: int}
+     */
+    public function finalizeManually(array $actor, int $sessionId): array
+    {
+        $session = $this->sessions->findManageable($actor, $sessionId);
+
+        if ($session === null) {
+            return ['ok' => false, 'error' => 'NOT_FOUND', 'status' => 404];
+        }
+
+        if ($session['status'] === 'cancelled') {
+            return ['ok' => false, 'error' => 'ALREADY_CANCELLED', 'status' => 409];
+        }
+
+        if ($session['status'] === 'closed') {
+            return [
+                'ok'             => true,
+                'session'        => $this->sessions->present($session),
+                'absent_created' => 0,
+            ];
+        }
+
+        if (SessionPhase::of($session) !== SessionPhase::CLOSED) {
+            return ['ok' => false, 'error' => 'SESSION_NOT_CLOSED', 'status' => 409];
+        }
+
+        $created = $this->finalizeSession($session);
+
+        return [
+            'ok'             => true,
+            'session'        => $this->sessions->present($this->sessions->find($sessionId)),
+            'absent_created' => $created,
+        ];
+    }
+
+    /**
      * FR-MNT-11: headcount fisik yang dicatat pembina.
      *
      * @param array<string, mixed> $actor
@@ -657,6 +707,57 @@ final class AttendanceService
             ->getResultArray();
 
         return array_map(static fn (array $r): int => (int) $r['user_id'], $absent);
+    }
+
+    /**
+     * FR-MNT-03, FR-MNT-04: riwayat kehadiran milik peserta sendiri, terbaru
+     * lebih dulu. Hanya baris yang sudah tercatat (scan, izin/sakit, atau Alpa
+     * hasil finalisasi) yang muncul.
+     *
+     * @param array<string, mixed> $filters status opsional (hadir|izin|sakit|alpa)
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function historyForParticipant(int $userId, array $filters = []): array
+    {
+        $builder = $this->db->table('mentoring_attendances a')
+            ->select('a.*, s.title AS session_title, s.planned_date, s.start_at, s.end_at, s.grace_end_at, s.timezone, s.status AS session_status')
+            ->join('mentoring_sessions s', 's.id = a.session_id')
+            ->where('a.user_id', $userId);
+
+        if (! empty($filters['status'])) {
+            $builder->where('a.status', (string) $filters['status']);
+        }
+
+        $rows = $builder
+            ->orderBy('s.start_at', 'DESC')
+            ->orderBy('a.id', 'DESC')
+            ->get()
+            ->getResultArray();
+
+        return array_map(function (array $row): array {
+            $timezone = (string) $row['timezone'];
+            $session  = [
+                'status'       => $row['session_status'],
+                'start_at'     => $row['start_at'],
+                'end_at'       => $row['end_at'],
+                'grace_end_at' => $row['grace_end_at'],
+            ];
+
+            $item            = $this->present($row);
+            $item['session'] = [
+                'id'           => (int) $row['session_id'],
+                'title'        => $row['session_title'],
+                'planned_date' => $row['planned_date'],
+                'start_at'     => $this->toLocal((string) $row['start_at'], $timezone),
+                'end_at'       => $this->toLocal((string) $row['end_at'], $timezone),
+                'timezone'     => $timezone,
+                'status'       => $row['session_status'],
+                'phase'        => SessionPhase::of($session),
+            ];
+
+            return $item;
+        }, $rows);
     }
 
     /**
@@ -833,5 +934,15 @@ final class AttendanceService
         $secret = $session['qr_secret'] ?? '';
 
         return is_resource($secret) ? (string) stream_get_contents($secret) : (string) $secret;
+    }
+
+    /**
+     * UTC -> waktu lokal zona kelompok untuk ditampilkan (BR-01).
+     */
+    private function toLocal(string $utc, string $timezone): string
+    {
+        return TimeService::fromStorage($utc)
+            ->setTimezone(new \DateTimeZone($timezone))
+            ->format('Y-m-d H:i:s');
     }
 }

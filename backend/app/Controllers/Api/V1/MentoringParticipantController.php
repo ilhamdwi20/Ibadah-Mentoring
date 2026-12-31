@@ -2,6 +2,7 @@
 
 namespace App\Controllers\Api\V1;
 
+use App\Libraries\ApiResponse;
 use App\Libraries\AttendanceStatus;
 use App\Libraries\RateLimiter;
 use App\Services\AttendanceService;
@@ -133,7 +134,50 @@ class MentoringParticipantController extends BaseApiController
             );
         }
 
-        return $this->ok($result['attendance']);
+        // PRD Bab 9: scan ulang mengembalikan hasil pertama; already_recorded
+        // memberi tahu klien bahwa baris ini sudah ada sebelumnya.
+        $data                    = $result['attendance'];
+        $data['already_recorded'] = (bool) ($result['already_recorded'] ?? false);
+
+        return $this->ok($data);
+    }
+
+    /**
+     * GET /api/v1/mentoring/attendance/history (FR-MNT-03, FR-MNT-04)
+     *
+     * Riwayat kehadiran milik peserta sendiri, terbaru lebih dulu.
+     */
+    public function history(): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $filters     = [];
+        $statusParam = $this->request->getGet('status');
+
+        if ($statusParam !== null && $statusParam !== '') {
+            if (! in_array((string) $statusParam, AttendanceStatus::ALL, true)) {
+                return $this->fail('VALIDATION_ERROR', 'Filter status tidak dikenal.', 422, [
+                    'status' => ['status harus hadir, izin, sakit, atau alpa.'],
+                ]);
+            }
+
+            $filters['status'] = (string) $statusParam;
+        }
+
+        $rows = (new AttendanceService())->historyForParticipant((int) $actor['id'], $filters);
+
+        $p      = $this->pagination();
+        $offset = ($p['page'] - 1) * $p['per_page'];
+        $total  = count($rows);
+
+        return $this->ok(
+            array_slice($rows, $offset, $p['per_page']),
+            ApiResponse::paginationMeta($p['page'], $p['per_page'], $total)
+        );
     }
 
     /**

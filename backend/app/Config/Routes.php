@@ -35,6 +35,9 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
     // --- Wajib login dan sudah ganti password --------------------------------
     $routes->group('', ['filter' => ['auth', 'mustchangepassword']], static function (RouteCollection $routes): void {
         $routes->get('admin/my-groups', 'Admin\GroupsController::myGroups');
+
+        // RPT-01 / YMY-01: siklus kelompok dalam cakupan aktor (semua peran).
+        $routes->get('cycles', 'CyclesController::index');
     });
 
     // --- Peserta (Fase 2): scan QR dan izin/sakit ----------------------------
@@ -47,6 +50,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
         $routes->get('my-sessions', 'MentoringParticipantController::mySessions');
         $routes->get('my-sessions/(:num)', 'MentoringParticipantController::mySession/$1');
         $routes->post('sessions/(:num)/excuse', 'MentoringParticipantController::excuse/$1');
+        $routes->get('attendance/history', 'MentoringParticipantController::history');
     });
 
     // --- Pembina / super admin: mentoring (Fase 2) ---------------------------
@@ -56,6 +60,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
         $routes->get('sessions/(:num)', 'Admin\MentoringSessionsController::show/$1');
         $routes->patch('sessions/(:num)', 'Admin\MentoringSessionsController::update/$1');
         $routes->post('sessions/(:num)/cancel', 'Admin\MentoringSessionsController::cancel/$1');
+        $routes->post('sessions/(:num)/finalize', 'Admin\MentoringSessionsController::finalize/$1');
         $routes->get('sessions/(:num)/qr', 'Admin\MentoringSessionsController::qr/$1');
         $routes->get('sessions/(:num)/attendances', 'Admin\MentoringSessionsController::attendances/$1');
         $routes->post('sessions/(:num)/attendances/(:num)', 'Admin\MentoringSessionsController::setAttendance/$1/$2');
