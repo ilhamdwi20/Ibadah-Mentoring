@@ -1,11 +1,13 @@
 openapi: 3.1.0
 info:
   title: Ibadah Mentoring API
-  version: "1.1.0-fase1"
+  version: "1.2.0-fase2"
   description: |
     REST API untuk platform Ibadah Mentoring. Spesifikasi ini mencakup endpoint
     Fase 1 (Fondasi): autentikasi, persetujuan privasi, RBAC dan scoping kelompok,
-    pengaturan aplikasi, serta audit log.
+    pengaturan aplikasi, serta audit log; dan Fase 2 (Mentoring): sesi dan siklus
+    otomatis, QR 5 detik, scan kehadiran, izin/sakit, finalisasi otomatis,
+    headcount, koreksi manual, laporan kehadiran (JSON/Excel/PDF), serta perlu disapa.
 
     Konvensi (PRD Bab 9):
       - Sukses: `{ "data": ..., "meta": ... }`
@@ -20,6 +22,7 @@ tags:
   - name: Auth
   - name: Me
   - name: Admin
+  - name: Mentoring
 paths:
   /meta/version:
     get:
@@ -440,6 +443,423 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  # -------------------------------------------------------------------------
+  # Fase 2 - Mentoring (FR-MNT-01..14, FR-RPT-01..06, BR-03, BR-07..BR-11, BR-13, BR-17)
+  # -------------------------------------------------------------------------
+  /mentoring/sessions:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Daftar sesi dalam cakupan kelompok aktor (fase dihitung server)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: group_id
+          in: query
+          schema: { type: integer }
+        - name: status
+          in: query
+          schema: { type: string, enum: [scheduled, cancelled, closed] }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PerPage"
+      responses:
+        "200": { description: Daftar sesi; qr_secret tidak pernah dikirim (SEC-08) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      tags: [Mentoring, Admin]
+      summary: Buat sesi; grace_end_at dan siklus diisi sistem (FR-MNT-01, BR-03, BR-08)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, title, planned_date, start_at, end_at]
+              properties:
+                group_id: { type: integer }
+                title: { type: string, maxLength: 200 }
+                planned_date: { type: string, format: date }
+                start_at: { type: string, example: "2026-01-07 08:00" }
+                end_at: { type: string, example: "2026-01-07 10:00" }
+                speaker: { type: string, maxLength: 150 }
+                notes: { type: string, maxLength: 20000 }
+      responses:
+        "201": { description: Sesi dibuat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/sessions/{id}:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Detail sesi
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Sesi }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Mentoring, Admin]
+      summary: Ubah jadwal, pemateri, atau notulensi selama sesi belum closed (FR-MNT-10)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                title: { type: string, maxLength: 200 }
+                planned_date: { type: string, format: date }
+                start_at: { type: string }
+                end_at: { type: string }
+                speaker: { type: string, maxLength: 150 }
+                notes: { type: string, maxLength: 20000 }
+      responses:
+        "200": { description: Sesi diperbarui; jadwal ulang tidak memindahkan siklus (BR-03) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Sesi sudah tertutup atau dibatalkan }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/sessions/{id}/cancel:
+    post:
+      tags: [Mentoring, Admin]
+      summary: Batalkan sesi dengan alasan (termasuk yang sudah closed)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string }
+      responses:
+        "200": { description: Sesi dibatalkan; keluar dari pembagi laporan (BR-10) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Sesi sudah dibatalkan }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/sessions/{id}/qr:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Token QR dinamis 5 detik (FR-MNT-02, BR-07, SEC-08)
+      description: |
+        Hanya pembina kelompok. `payload` berbentuk `IHM1.<session_id>.<token>`.
+        Respons memakai `Cache-Control: no-store`; `qr_secret` tidak pernah dikirim.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Payload QR untuk ditampilkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      session_id: { type: integer }
+                      payload: { type: string, example: "IHM1.12.a1b2c3d4e5f6" }
+                      expires_at: { type: string, format: date-time }
+                      seconds_left: { type: integer }
+                  meta: { type: object }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Sesi belum dibuka, sudah tertutup, atau dibatalkan }
+  /mentoring/sessions/{id}/attendances:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Daftar kehadiran sesi beserta meta sesi
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Daftar kehadiran }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /mentoring/sessions/{id}/attendances/{userId}:
+    post:
+      tags: [Mentoring, Admin]
+      summary: Tetapkan atau koreksi status kehadiran; alasan wajib dan tercatat (FR-MNT-07)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+        - name: userId
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status: { type: string, enum: [hadir, izin, sakit, alpa] }
+                reason: { type: string, maxLength: 255 }
+      responses:
+        "200": { description: Status kehadiran disimpan; perubahan masuk mentoring_attendance_logs }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Status terkunci atau tidak berubah }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/sessions/{id}/headcount:
+    put:
+      tags: [Mentoring, Admin]
+      summary: Simpan headcount fisik sesi (FR-MNT-11, FR-MNT-12)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [headcount]
+              properties:
+                headcount: { type: integer, minimum: 0 }
+      responses:
+        "200": { description: Headcount disimpan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Sesi dibatalkan }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/attendance-logs/{attendanceId}:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Riwayat perubahan status kehadiran (FR-MNT-07)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: attendanceId
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Daftar log (old_status, new_status, note, actor_id, created_at) }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /mentoring/reports/attendance:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Laporan kehadiran JSON (FR-RPT-01, FR-RPT-06, BR-10, BR-11)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: period_type
+          in: query
+          schema: { type: string, enum: [cycle, monthly, yearly], default: monthly }
+        - name: period_start
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: period_end
+          in: query
+          required: true
+          schema: { type: string, format: date }
+      responses:
+        "200":
+          description: |
+            Rekap per peserta dan ringkasan per sesi. `percentage_label` berisi "—"
+            bila tidak ada sesi closed (bukan 0%). `status_label` Sementara atau Final.
+            `session_rows[].headcount_label` berisi "Jumlah belum dikonfirmasi" bila
+            headcount belum diisi.
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/reports/attendance/export:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Unduh laporan kehadiran Excel/PDF A4 landscape (FR-RPT-02, FR-RPT-03)
+      description: |
+        Excel berisi lembar Absensi, Rekap Kehadiran, Notulensi; PDF A4 landscape.
+        Hanya lewat endpoint terautentikasi dan tidak disimpan publik. Setiap
+        unduhan dicatat di audit_logs (action `export_generated`).
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: { type: integer }
+        - name: period_type
+          in: query
+          schema: { type: string, enum: [cycle, monthly, yearly], default: monthly }
+        - name: period_start
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: period_end
+          in: query
+          required: true
+          schema: { type: string, format: date }
+        - name: format
+          in: query
+          schema: { type: string, enum: [xlsx, pdf], default: xlsx }
+      responses:
+        "200":
+          description: Berkas laporan
+          headers:
+            Content-Disposition:
+              schema: { type: string }
+            Cache-Control:
+              schema: { type: string }
+          content:
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/reports/needs-greeting:
+    get:
+      tags: [Mentoring, Admin]
+      summary: Peserta "Perlu disapa" (FR-RPT-04, BR-13)
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - name: group_id
+          in: query
+          required: true
+          schema: { type: integer }
+      responses:
+        "200":
+          description: Daftar user_id yang Alpa pada 2 sesi closed terakhir berturut-turut
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      user_ids:
+                        type: array
+                        items: { type: integer }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /mentoring/scan:
+    post:
+      tags: [Mentoring]
+      summary: Scan QR untuk Hadir tanpa form tambahan (FR-MNT-03, BR-08, BR-09)
+      description: |
+        Menerima bucket QR sekarang dan sebelumnya (jeda network). Scan ulang pada
+        sesi yang sama tidak menggandakan baris. Perangkat bersama dengan peserta
+        lain pada sesi yang sama ditandai `is_flagged` (FR-MNT-06) bila
+        pengaturan `enable_device_flag` aktif.
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [qr]
+              properties:
+                qr: { type: string, example: "IHM1.12.a1b2c3d4e5f6" }
+                device_hash: { type: string, pattern: "^[a-fA-F0-9]{64}$" }
+      responses:
+        "200": { description: Kehadiran tercatat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Sesi belum dibuka, sudah tertutup, atau QR tidak valid }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/sessions/{id}/excuse:
+    post:
+      tags: [Mentoring]
+      summary: Izin atau Sakit dengan alasan wajib sampai grace_end_at (FR-MNT-04)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status, reason]
+              properties:
+                status: { type: string, enum: [izin, sakit] }
+                reason: { type: string, maxLength: 255 }
+      responses:
+        "200": { description: Izin atau sakit tercatat }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: Sesi sudah tertutup }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /mentoring/my-sessions:
+    get:
+      tags: [Mentoring]
+      summary: Sesi kelompok peserta beserta kehadiran sendiri
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Daftar sesi; qr_secret tidak pernah dikirim }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /mentoring/my-sessions/{id}:
+    get:
+      tags: [Mentoring]
+      summary: Detail satu sesi kelompok peserta
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: integer }
+      responses:
+        "200": { description: Sesi beserta kehadiran sendiri }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
   securitySchemes:
     bearerAuth:

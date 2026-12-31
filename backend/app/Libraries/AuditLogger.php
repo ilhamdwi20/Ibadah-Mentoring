@@ -32,6 +32,19 @@ final class AuditLogger
     public const SETTING_CHANGED     = 'setting_changed';
     public const EXPORT_GENERATED    = 'export_generated';
 
+    /**
+     * Actions recorded in Fase 2 (mentoring).
+     */
+    public const SESSION_CREATED    = 'session_created';
+    public const SESSION_UPDATED    = 'session_updated';
+    public const SESSION_CANCELLED  = 'session_cancelled';
+    public const SESSION_FINALIZED  = 'session_finalized';
+    public const ATTENDANCE_SCANNED = 'attendance_scanned';
+    public const ATTENDANCE_SET     = 'attendance_set';
+    public const ATTENDANCE_CORRECTED = 'attendance_corrected';
+    public const HEADCOUNT_SET      = 'headcount_set';
+    public const MENTORING_WEEKDAY_CHANGED = 'mentoring_weekday_changed';
+
     private BaseConnection $db;
 
     public function __construct(?BaseConnection $db = null)

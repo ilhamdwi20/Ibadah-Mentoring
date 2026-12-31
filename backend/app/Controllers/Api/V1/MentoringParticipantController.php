@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Controllers\Api\V1;
+
+use App\Libraries\AttendanceStatus;
+use App\Services\AttendanceService;
+use App\Services\SessionService;
+use CodeIgniter\HTTP\ResponseInterface;
+
+/**
+ * Sisi peserta: scan QR, izin/sakit sendiri, dan melihat sesi kelompoknya
+ * (FR-MNT-03, 04; BR-02, BR-08).
+ *
+ * Semua endpoint di sini hanya mengembalikan data milik peserta sendiri.
+ * Sesi kelompok lain dibalas 404, bukan 403 (SEC-02).
+ */
+class MentoringParticipantController extends BaseApiController
+{
+    /**
+     * GET /api/v1/mentoring/my-sessions
+     *
+     * Daftar sesi pada kelompok tempat peserta terdaftar, beserta status
+     * kehadirannya sendiri. Hanya sesi yang belum lewat masa tampil.
+     */
+    public function mySessions(): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $service = new SessionService();
+        $sessions = $service->listForParticipant((int) $actor['id']);
+
+        $attendance = new AttendanceService();
+        $items = [];
+
+        foreach ($sessions as $session) {
+            $row = $service->present($session);
+            $mine = $attendance->findAttendance((int) $session['id'], (int) $actor['id']);
+
+            $row['my_attendance'] = $mine === null ? null : $attendance->present($mine);
+            $items[] = $row;
+        }
+
+        return $this->ok($items);
+    }
+
+    /**
+     * GET /api/v1/mentoring/my-sessions/{id}
+     *
+     * Satu sesi kelompok peserta. Di luar kelompoknya -> 404 (SEC-02).
+     */
+    public function mySession(int $id): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $service = new SessionService();
+        $session = $service->findForParticipant((int) $actor['id'], $id);
+
+        if ($session === null) {
+            return $this->notFound();
+        }
+
+        $attendance = new AttendanceService();
+
+        $row = $service->present($session);
+        $mine = $attendance->findAttendance($id, (int) $actor['id']);
+
+        $row['my_attendance'] = $mine === null ? null : $attendance->present($mine);
+
+        return $this->ok($row);
+    }
+
+    /**
+     * POST /api/v1/mentoring/scan
+     *
+     * Tanpa form tambahan. Isi `qr` adalah string IHM1.<session_id>.<token>.
+     * `device_hash` dikirim klien (hash perangkat, bukan ID mentah) untuk
+     * penanda kuning FR-MNT-06.
+     */
+    public function scan(): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $payload = $this->payload();
+
+        $qr         = (string) ($payload['qr'] ?? '');
+        $deviceHash = isset($payload['device_hash']) ? (string) $payload['device_hash'] : null;
+
+        // Hash perangkat harus 64 hex (SHA-256) bila dikirim.
+        if ($deviceHash !== null && $deviceHash !== '' && preg_match('/^[a-f0-9]{64}$/i', $deviceHash) !== 1) {
+            return $this->fail('VALIDATION_ERROR', 'device_hash tidak valid.', 422, [
+                'device_hash' => ['device_hash harus 64 karakter hex.'],
+            ]);
+        }
+
+        $result = (new AttendanceService())->scan($actor, $qr, $deviceHash === '' ? null : $deviceHash);
+
+        if (! $result['ok']) {
+            return $this->fail(
+                $result['error'],
+                $this->messageFor($result['error']),
+                $result['status'],
+                $result['fields'] ?? []
+            );
+        }
+
+        return $this->ok($result['attendance']);
+    }
+
+    /**
+     * POST /api/v1/mentoring/sessions/{id}/excuse (FR-MNT-04)
+     *
+     * Izin atau Sakit dengan alasan wajib, sampai grace_end_at.
+     */
+    public function excuse(int $sessionId): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $payload = $this->payload();
+
+        $status = (string) ($payload['status'] ?? '');
+        $reason = (string) ($payload['reason'] ?? '');
+
+        if (! in_array($status, AttendanceStatus::REASON_REQUIRED, true)) {
+            return $this->fail('VALIDATION_ERROR', 'Status harus izin atau sakit.', 422, [
+                'status' => ['Status harus izin atau sakit.'],
+            ]);
+        }
+
+        $result = (new AttendanceService())->setOwnReason($actor, $sessionId, $status, $reason);
+
+        if (! $result['ok']) {
+            return $this->fail(
+                $result['error'],
+                $this->messageFor($result['error']),
+                $result['status'],
+                $result['fields'] ?? []
+            );
+        }
+
+        return $this->ok($result['attendance']);
+    }
+
+    private function messageFor(string $code): string
+    {
+        return match ($code) {
+            'NOT_FOUND'         => 'Sumber daya tidak ditemukan.',
+            'VALIDATION_ERROR'  => 'Data tidak valid.',
+            'SESSION_NOT_OPEN'  => 'Sesi belum dibuka atau sudah tertutup.',
+            'SESSION_CLOSED'    => 'Sesi sudah tertutup.',
+            'INVALID_QR'        => 'QR sudah kedaluwarsa. Pindai ulang.',
+            'ATTENDANCE_LOCKED' => 'Status kehadiran tidak dapat diubah.',
+            default             => 'Permintaan tidak dapat diproses.',
+        };
+    }
+}

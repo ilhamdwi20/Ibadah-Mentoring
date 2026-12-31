@@ -198,7 +198,30 @@ class GroupsController extends BaseApiController
                 ]);
             }
 
-            $update['mentoring_weekday'] = $weekday;
+            // BR-17: mengganti hari mentoring tidak sekadar mengubah kolom.
+            // Siklus berjalan selesai, satu siklus transisi menyusul, lalu
+            // pola baru; sesi mendatang dipasang ulang. Dikerjakan di dalam
+            // transaksi oleh CycleService.
+            $otherFields = array_diff(array_keys($update), ['mentoring_weekday']);
+
+            if ($otherFields !== []) {
+                $db->table('groups')->where('id', $id)->update(array_merge($update, [
+                    'updated_at' => TimeService::toStorage(TimeService::now()),
+                ]));
+                $update = [];
+            }
+
+            $today  = TimeService::today((string) $row['timezone']);
+            $result = (new \App\Libraries\CycleService($db))->changeMentoringWeekday($id, $weekday, $today);
+
+            (new AuditLogger())->log((int) $actor['id'], AuditLogger::MENTORING_WEEKDAY_CHANGED, 'group', $id, [
+                'from'           => (int) $row['mentoring_weekday'],
+                'to'             => $weekday,
+                'cycles_created' => $result['cycles_created'],
+                'sessions_moved' => $result['sessions_moved'],
+            ]);
+
+            return $this->ok(self::present($db->table('groups')->where('id', $id)->get()->getRowArray()));
         }
 
         if ($update === []) {

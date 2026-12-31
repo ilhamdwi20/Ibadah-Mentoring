@@ -163,6 +163,77 @@ abstract class Fase1TestCase extends CIUnitTestCase
                 created_at TEXT NOT NULL,
                 updated_at TEXT NOT NULL
             )',
+            // --- Fase 2: mentoring -------------------------------------------
+            'CREATE TABLE IF NOT EXISTS cycles (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT NOT NULL,
+                is_transition INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
+            'CREATE TABLE IF NOT EXISTS mentoring_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                cycle_id INTEGER NULL,
+                title TEXT NOT NULL,
+                planned_date TEXT NOT NULL,
+                start_at TEXT NOT NULL,
+                end_at TEXT NOT NULL,
+                grace_end_at TEXT NOT NULL,
+                timezone TEXT NOT NULL DEFAULT "Asia/Jakarta",
+                status TEXT NOT NULL DEFAULT "scheduled",
+                cancel_reason TEXT NULL,
+                cancelled_at TEXT NULL,
+                finalized_at TEXT NULL,
+                qr_secret BLOB NOT NULL,
+                speaker TEXT NULL,
+                notes TEXT NULL,
+                headcount INTEGER NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
+            'CREATE TABLE IF NOT EXISTS mentoring_attendances (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                group_id_snapshot INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT NULL,
+                recorded_by INTEGER NULL,
+                recorded_at TEXT NOT NULL,
+                is_late INTEGER NOT NULL DEFAULT 0,
+                device_hash TEXT NULL,
+                is_flagged INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (session_id, user_id)
+            )',
+            'CREATE TABLE IF NOT EXISTS mentoring_attendance_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                attendance_id INTEGER NOT NULL,
+                actor_id INTEGER NULL,
+                old_status TEXT NULL,
+                new_status TEXT NULL,
+                note TEXT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            )',
+            'CREATE TABLE IF NOT EXISTS report_snapshots (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                group_id INTEGER NOT NULL,
+                user_id INTEGER NULL,
+                period_type TEXT NOT NULL,
+                period_start TEXT NOT NULL,
+                period_end TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                payload TEXT NOT NULL,
+                finalized_at TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (group_id, user_id, period_type, period_start, version)
+            )',
         ];
 
         foreach ($statements as $sql) {
@@ -193,6 +264,11 @@ abstract class Fase1TestCase extends CIUnitTestCase
 
         foreach ([
             'audit_logs',
+            'mentoring_attendance_logs',
+            'mentoring_attendances',
+            'mentoring_sessions',
+            'cycles',
+            'report_snapshots',
             'login_attempts',
             'consents',
             'auth_tokens',
@@ -299,5 +375,67 @@ abstract class Fase1TestCase extends CIUnitTestCase
         ]);
 
         return $version;
+    }
+
+    /**
+     * Add a membership (BR-02). left_date null = still active.
+     */
+    protected function addMembership(int $userId, int $groupId, string $joinedDate, ?string $leftDate = null): int
+    {
+        $now = \App\Libraries\TimeService::toStorage(\App\Libraries\TimeService::now());
+
+        db_connect()->table('group_memberships')->insert([
+            'user_id'     => $userId,
+            'group_id'    => $groupId,
+            'joined_date' => $joinedDate,
+            'left_date'   => $leftDate,
+            'created_at'  => $now,
+            'updated_at'  => $now,
+        ]);
+
+        return (int) db_connect()->insertID();
+    }
+
+    /**
+     * Insert a mentoring session directly, bypassing the service, so tests can
+     * place a session at any point in its lifecycle.
+     *
+     * @param array<string, mixed> $overrides
+     *
+     * @return array<string, mixed>
+     */
+    protected function makeSession(int $groupId, array $overrides = []): array
+    {
+        $now = \App\Libraries\TimeService::toStorage(\App\Libraries\TimeService::now());
+
+        $start = (string) ($overrides['start_at'] ?? '2026-01-05 02:00:00');
+        $end   = (string) ($overrides['end_at'] ?? '2026-01-05 04:00:00');
+
+        $row = array_merge([
+            'group_id'     => $groupId,
+            'cycle_id'     => null,
+            'title'        => 'Sesi Mentoring',
+            'planned_date' => substr($start, 0, 10),
+            'start_at'     => $start,
+            'end_at'       => $end,
+            'grace_end_at' => \App\Libraries\SessionPhase::graceEndFor($end),
+            'timezone'     => 'Asia/Jakarta',
+            'status'       => 'scheduled',
+            'cancel_reason' => null,
+            'cancelled_at' => null,
+            'finalized_at' => null,
+            'qr_secret'    => random_bytes(32),
+            'speaker'      => null,
+            'notes'        => null,
+            'headcount'    => null,
+            'created_at'   => $now,
+            'updated_at'   => $now,
+        ], $overrides);
+
+        db_connect()->table('mentoring_sessions')->insert($row);
+
+        $row['id'] = (int) db_connect()->insertID();
+
+        return $row;
     }
 }

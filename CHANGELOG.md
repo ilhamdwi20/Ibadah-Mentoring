@@ -5,6 +5,82 @@ penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Belum dirilis]
 
+## [0.2.0] - 2026-12-31
+
+Fase 2 - Mentoring: sesi dan siklus otomatis, QR 5 detik, scan kehadiran,
+izin/sakit, finalisasi otomatis, headcount fisik, koreksi manual, dan laporan
+kehadiran JSON/Excel/PDF.
+
+### Ditambahkan
+
+- Siklus otomatis (BR-03, BR-17) lewat `CycleService`: `end_date` mengikuti
+  `mentoring_weekday` kelompok, siklus normal 7 hari. Mengganti hari mentoring
+  lewat `PATCH /admin/groups/{id}` mempertahankan siklus berjalan, menghapus
+  siklus mendatang yang belum punya snapshot, membuat satu siklus transisi
+  1-14 hari sampai hari baru pertama, dan mengikat ulang sesi mendatang.
+- CRUD sesi mentoring (FR-MNT-01, 10, 14): buat, daftar, detail, ubah jadwal,
+  pemateri, notulensi, dan batal dengan alasan. Status tersimpan hanya
+  `scheduled`, `cancelled`, `closed`; fase sesi (`belum_dibuka`, `terbuka`,
+  `grace`, `tertutup`) diturunkan dari jam server lewat `SessionPhase`.
+  `grace_end_at` = `end_at` + 15 menit.
+- QR dinamis 5 detik (FR-MNT-02, BR-07, SEC-08): `GET /mentoring/sessions/{id}/qr`
+  mengembalikan `IHM1.<session_id>.<token>` (HMAC-SHA256 12 hex atas
+  `session_id:bucket`, bucket 5 detik), menerima bucket sekarang dan sebelumnya,
+  dibandingkan dengan `hash_equals`, `Cache-Control: no-store`. `qr_secret`
+  tidak pernah dikirim ke klien (termasuk saat create/update/cancel).
+- Scan absensi (FR-MNT-03, BR-08, BR-09): `POST /mentoring/scan` untuk Hadir
+  tanpa form tambahan; sesi terbuka 30 menit sebelum `start_at` sampai
+  `grace_end_at`; lewat `start_at` ditandai terlambat; scan ulang tidak
+  menggandakan baris. Perangkat bersama dengan peserta lain ditandai
+  `is_flagged` (FR-MNT-06) bila pengaturan `enable_device_flag` aktif.
+- Izin atau Sakit (FR-MNT-04): `POST /mentoring/sessions/{id}/excuse`, alasan
+  wajib, hanya sampai `grace_end_at`.
+- Finalisasi otomatis (FR-MNT-05, 08, 09; UAT-05, UAT-11): sesi yang lewat
+  `grace_end_at` ditutup, peserta tanpa baris kehadiran mendapat Alpa beserta
+  log, idempoten, sesi batal tidak menghasilkan Alpa dan keluar dari pembagi.
+  Dapat dijalankan lewat `php spark ihm:finalize-sessions` (cron).
+- Headcount fisik (FR-MNT-11, 12): `PUT /mentoring/sessions/{id}/headcount`,
+  selisih headcount - hadir sistem, label "Jumlah belum dikonfirmasi" bila
+  headcount belum diisi.
+- Koreksi manual pembina (FR-MNT-07, 11): `POST /mentoring/sessions/{id}/attendances/{userId}`
+  dengan alasan wajib; setiap perubahan masuk `mentoring_attendance_logs`
+  (`old_status`, `new_status`, `note`, `actor_id`) dan dibaca lewat
+  `GET /mentoring/attendance-logs/{attendanceId}`.
+- Laporan kehadiran (FR-RPT-01, 02, 03, 06; BR-10, BR-11):
+  `GET /mentoring/reports/attendance` mengembalikan persentase Hadir / sesi
+  `closed` bukan batal, "—" bila tidak ada sesi (bukan 0%), status Sementara atau
+  Final, metode, waktu dibuat, dan ringkasan per sesi.
+  `GET /mentoring/reports/attendance/export?format=xlsx|pdf` mengunduh Excel
+  berlembar Absensi, Rekap Kehadiran, Notulensi (`XlsxWriter` tanpa ekstensi
+  zip) atau PDF A4 landscape (dompdf). Hanya lewat endpoint terautentikasi,
+  tidak disimpan publik, dan setiap unduhan dicatat di audit_logs
+  (`export_generated`).
+- Panel "Perlu disapa" (FR-RPT-04, BR-13): `GET /mentoring/reports/needs-greeting`
+  menampilkan peserta yang Alpa pada 2 sesi closed terakhir berturut-turut.
+- Sisi peserta: `GET /mentoring/my-sessions` dan `GET /mentoring/my-sessions/{id}`
+  (khusus kelompoknya, di luar itu 404), tanpa `qr_secret`.
+- Audit log Fase 2: `session_created`, `session_updated`, `session_cancelled`,
+  `session_finalized`, `attendance_scanned`, `attendance_set`,
+  `attendance_corrected`, `headcount_set`, `mentoring_weekday_changed`.
+- `docs/api-openapi.yaml` diperbarui ke `1.2.0-fase2` dengan endpoint mentoring.
+- Pengujian: 41 unit test Fase 2 (`MentoringTest`) mencakup siklus, fase,
+  QR/UAT-03, scan dan scan ulang, perangkat bersama/UAT-04, izin/sakit,
+  finalisasi/UAT-05/11, koreksi dan log, headcount, perlu disapa, ganti hari
+  mentoring, laporan dan ekspor. Total suite 145 test PHPUnit.
+
+### Keamanan
+
+- SEC-02: semua endpoint mentoring memeriksa cakupan kelompok; objek di luar
+  cakupan dibalas 404.
+- SEC-08: `qr_secret` (VARBINARY) tidak pernah ikut di respons; token QR hanya
+  5 detik dan dihitung dari jam server.
+- SEC-11: unduhan laporan tercatat di audit log append-only; log koreksi
+  kehadiran tidak dapat diubah lewat API.
+- FR-RPT-02: tabel peserta tidak memuat nama admin; ekspor tidak menyimpan
+  berkas di ruang publik.
+- FR-MNT-13 (lampiran bukti izin/sakit, P2) belum diimplementasikan pada fase
+  ini; skema `attendance_attachments` sudah tersedia.
+
 ## [0.1.0] - 2026-12-31
 
 Fase 1 - Fondasi: struktur repo, skema MySQL 8, autentikasi, persetujuan privasi,

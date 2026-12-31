@@ -3,7 +3,7 @@
 Platform ibadah harian dan monitoring mentoring untuk mahasiswa berumur 18 tahun ke atas.
 Website responsif berbasis PWA di atas REST API.
 
-Status: Fase 1 (Fondasi) selesai (PRD v1.1). Fase 2-5 belum dikerjakan.
+Status: Fase 1 (Fondasi) dan Fase 2 (Mentoring, API) selesai (PRD v1.1). Fase 3-5 belum dikerjakan.
 
 ## Fitur utama
 
@@ -78,6 +78,20 @@ php spark serve --port 8080
 
 API berjalan di `http://localhost:8080/api/v1`.
 
+Finalisasi sesi mentoring yang lewat `grace_end_at` dijalankan lewat cron
+(Panduan: setiap 5 menit, atau minimal tiap menit di jam mentoring):
+
+```bash
+php spark ihm:finalize-sessions
+```
+
+Perintah ini idempoten: sesi yang sudah `closed` atau `cancelled` tidak
+diproses ulang. Ekspor laporan tersedia di
+`GET /api/v1/mentoring/reports/attendance/export?format=xlsx|pdf`.
+
+Catatan Fase 2: lampiran bukti izin/sakit (FR-MNT-13, P2) belum
+diimplementasikan; skema `attendance_attachments` sudah tersedia.
+
 ### Frontend
 
 ```bash
@@ -114,7 +128,7 @@ repositori ke path ASCII atau salin `frontend` ke path ASCII untuk membangun.
   mengirim `X-Forwarded-Proto`, daftarkan IP-nya di
   `Config\App::$proxyIPs` agar `isSecure()` membacanya.
 
-Status: Fase 1 (Fondasi) selesai. Fase 2-5 belum dikerjakan.
+Status: Fase 1 (Fondasi) dan Fase 2 (Mentoring, API) selesai. Fase 3-5 belum dikerjakan.
 
 ### Dokumentasi
 

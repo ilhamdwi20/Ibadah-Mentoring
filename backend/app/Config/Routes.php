@@ -37,6 +37,37 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
         $routes->get('admin/my-groups', 'Admin\GroupsController::myGroups');
     });
 
+    // --- Peserta (Fase 2): scan QR dan izin/sakit ----------------------------
+    // GET sessions/{id} sengaja tidak didaftarkan di sini: rute yang sama sudah
+    // dipakai pembina di grup bawah. Pendaftaran ganda membuat CI4 memilih yang
+    // pertama, dan pembina akan tertangkap pemeriksaan keanggotaan peserta lalu
+    // dibalas 404. Peserta sendiri membaca sesinya lewat endpoint di bawah.
+    $routes->group('mentoring', ['filter' => ['auth', 'mustchangepassword', 'csrfapi']], static function (RouteCollection $routes): void {
+        $routes->post('scan', 'MentoringParticipantController::scan');
+        $routes->get('my-sessions', 'MentoringParticipantController::mySessions');
+        $routes->get('my-sessions/(:num)', 'MentoringParticipantController::mySession/$1');
+        $routes->post('sessions/(:num)/excuse', 'MentoringParticipantController::excuse/$1');
+    });
+
+    // --- Pembina / super admin: mentoring (Fase 2) ---------------------------
+    $routes->group('mentoring', ['filter' => ['auth', 'mustchangepassword', 'role:admin', 'csrfapi']], static function (RouteCollection $routes): void {
+        $routes->get('sessions', 'Admin\MentoringSessionsController::index');
+        $routes->post('sessions', 'Admin\MentoringSessionsController::create');
+        $routes->get('sessions/(:num)', 'Admin\MentoringSessionsController::show/$1');
+        $routes->patch('sessions/(:num)', 'Admin\MentoringSessionsController::update/$1');
+        $routes->post('sessions/(:num)/cancel', 'Admin\MentoringSessionsController::cancel/$1');
+        $routes->get('sessions/(:num)/qr', 'Admin\MentoringSessionsController::qr/$1');
+        $routes->get('sessions/(:num)/attendances', 'Admin\MentoringSessionsController::attendances/$1');
+        $routes->post('sessions/(:num)/attendances/(:num)', 'Admin\MentoringSessionsController::setAttendance/$1/$2');
+        $routes->put('sessions/(:num)/headcount', 'Admin\MentoringSessionsController::headcount/$1');
+
+        $routes->get('attendance-logs/(:num)', 'Admin\MentoringSessionsController::attendanceLogs/$1');
+
+        $routes->get('reports/attendance', 'Admin\MentoringSessionsController::report');
+        $routes->get('reports/attendance/export', 'Admin\MentoringSessionsController::export');
+        $routes->get('reports/needs-greeting', 'Admin\MentoringSessionsController::needsGreeting');
+    });
+
     // --- Admin / pembina -----------------------------------------------------
     $routes->group('admin', ['filter' => ['auth', 'mustchangepassword', 'role:admin', 'csrfapi']], static function (RouteCollection $routes): void {
         $routes->get('users', 'Admin\UsersController::index');
