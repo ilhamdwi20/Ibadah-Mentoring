@@ -8,33 +8,66 @@
 
 export const ADZAN_AUDIO_URL = '/audio/adzan.wav'
 
-let currentAudio: HTMLAudioElement | null = null
+let audioElement: HTMLAudioElement | null = null
+
+function getAudio(url: string): HTMLAudioElement | null {
+  if (typeof Audio === 'undefined') return null
+
+  if (audioElement === null) {
+    audioElement = new Audio(url)
+  }
+
+  return audioElement
+}
 
 export function stopAdzanAudio(): void {
-  if (currentAudio) {
+  if (audioElement) {
     try {
-      currentAudio.pause()
+      audioElement.pause()
+      audioElement.currentTime = 0
     } catch {
       // Abaikan.
     }
-    currentAudio = null
+  }
+}
+
+/**
+ * Buka kunci autoplay pada satu elemen audio yang sama. Harus dipanggil dari
+ * gesture pengguna (mis. saat tombol suara adzan dinyalakan) agar pemutaran
+ * terjadwal dari timer tidak diblokir iOS Safari/Chrome.
+ */
+export async function primeAdzanAudio(url = ADZAN_AUDIO_URL): Promise<boolean> {
+  const audio = getAudio(url)
+
+  if (!audio) return false
+
+  try {
+    audio.muted = true
+    await audio.play()
+    audio.pause()
+    audio.currentTime = 0
+    audio.muted = false
+
+    return true
+  } catch {
+    audio.muted = false
+
+    return false
   }
 }
 
 export async function playAdzanAudio(url = ADZAN_AUDIO_URL): Promise<boolean> {
-  if (typeof Audio === 'undefined') return false
+  const audio = getAudio(url)
+
+  if (!audio) return false
 
   stopAdzanAudio()
 
   try {
-    const audio = new Audio(url)
-    currentAudio = audio
     await audio.play()
 
     return true
   } catch {
-    currentAudio = null
-
     return false
   }
 }

@@ -619,7 +619,7 @@ final class YaumiyahCalculator
                     }
                 }
 
-                if ($hasComponent || array_key_exists($date, $pages)) {
+                if ($hasComponent || $dayPages > 0) {
                     $filledDates[$date] = true;
                 }
             }

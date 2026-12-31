@@ -272,9 +272,12 @@ describe('pintasan "Catat ke Yaumiyah" (FR-QRN-07, BR-04)', () => {
     )
 
     mockedApi.post.mockResolvedValueOnce({ data: { daily_total_pages: 6 } })
-    await shortcut.recordTilawah(-4, 'pagi')
+    const invalid = await shortcut.recordTilawah(-4, 'pagi')
 
-    expect(mockedApi.post.mock.calls[3][1].pages).toBe(1)
+    expect(invalid.ok).toBe(false)
+    expect(invalid.message).toContain('1–999')
+    expect(shortcut.error).toContain('1–999')
+    expect(mockedApi.post).toHaveBeenCalledTimes(3)
   })
 
   it('sends only one tilawah request when the user double taps while saving', async () => {
@@ -331,5 +334,33 @@ describe('pintasan "Catat ke Yaumiyah" (FR-QRN-07, BR-04)', () => {
     expect(result.ok).toBe(false)
     expect(result.hidden).toBe(true)
     expect(shortcut.error).toContain('dikecualikan')
+  })
+
+  it('does not let an in-flight refreshLog repopulate state after reset', async () => {
+    const auth = useAuthStore()
+    auth.user = makeUser()
+    installApi(makeLog())
+    const shortcut = useYaumiyahShortcutStore()
+
+    await shortcut.load('pagi')
+
+    let resolveStats: (value: unknown) => void = () => undefined
+    mockedApi.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveStats = resolve
+        }),
+    )
+
+    const refresh = shortcut.refreshLog()
+    shortcut.reset()
+
+    resolveStats({ data: { as_of: '2026-12-31', timezone: 'Asia/Jakarta' } })
+    await refresh
+
+    expect(shortcut.log).toBeNull()
+    expect(shortcut.today).toBeNull()
+    expect(shortcut.available).toBe(false)
+    expect(shortcut.loaded).toBe(false)
   })
 })

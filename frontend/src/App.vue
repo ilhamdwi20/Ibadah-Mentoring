@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { RouterLink, RouterView, useRouter } from 'vue-router'
 import AdzanWatcher from '@/components/AdzanWatcher.vue'
 import HijriBadge from '@/components/HijriBadge.vue'
@@ -28,6 +28,24 @@ onMounted(async () => {
   }
 
   void prayer.initialize()
+})
+
+function handleOnline(): void {
+  // Bila logout sebelumnya gagal karena offline, cabut sesi server sekarang
+  // agar pembukaan berikutnya tidak memulihkan akun lama.
+  void auth.retryPendingLogout()
+}
+
+onMounted(() => {
+  if (typeof window !== 'undefined') {
+    window.addEventListener('online', handleOnline)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (typeof window !== 'undefined') {
+    window.removeEventListener('online', handleOnline)
+  }
 })
 
 // Sinkronkan keadaan memori dengan sesi: saat masuk pulihkan preferensi kota
@@ -141,7 +159,7 @@ async function handleLogout(): Promise<void> {
 
 .shell__login,
 .shell__logout {
-  min-height: 36px;
+  min-height: var(--touch-target);
   padding: 0 0.875rem;
 }
 

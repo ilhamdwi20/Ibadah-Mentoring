@@ -5,6 +5,73 @@ penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Belum dirilis]
 
+Audit dan perbaikan Fase 1-4 agar backend dan frontend sinkron dengan PRD v1.1
+tanpa mengubah aturan bisnis BR-01..BR-21.
+
+### Ditambahkan
+
+- Endpoint P0 yang belum ada: `PATCH /admin/users/{id}` (ubah nama/gender/
+  kelompok/rencana bergabung dengan whitelist field), `POST /admin/users/import`
+  (impor peserta `.xlsx` multipart atau `file_base64`, atomik, maksimal 500
+  baris, password sementara sekali tampil, formula dinetralkan SEC-07),
+  `POST /admin/users/{id}/reactivate`, `POST /admin/users/{id}/memberships`
+  (buka/pindah kelompok dengan penjagaan BR-15, hanya super admin untuk
+  pindah), `POST /admin/users/{id}/memberships/close`, dan
+  `POST /admin/privacy-notices` (super admin, 201, versi unik, audit).
+- `App\Libraries\XlsxReader` (pembaca XLSX tanpa ekstensi zip) dan
+  `App\Libraries\MembershipRules` (aturan tanggal buka/tutup/transfer
+  keanggotaan).
+- Gerbang persetujuan privasi basi (`PrivacyConsentFilter`): penulisan data
+  peserta ditolak 403 `PRIVACY_CONSENT_REQUIRED` setelah pemberitahuan material
+  baru terbit sampai peserta menyetujui ulang; pembacaan dan endpoint auth
+  tetap boleh.
+- Snapshot laporan kehadiran dan yaumiyah periode Final beserta versi
+  `snapshot_version` dan label "Final (dikoreksi)" saat ada koreksi;
+  `ihm:freeze-reports` kini membekukan laporan kehadiran juga.
+- `FaseAuditFixTest` (39 test) dan perluasan test frontend; total backend
+  232 test / 1622 assertion, frontend 12 berkas / 111 test.
+
+### Diperbaiki
+
+- BR-20 privasi: menarik persetujuan menutup keanggotaan, mengembalikan
+  `pending_group_id`, menonaktifkan akun, dan mencabut semua token aktif;
+  aktivasi kembali oleh pembina mencabut persetujuan lama sehingga pengguna
+  harus menyetujui ulang. Persetujuan ulang memberlakukan ulang keanggotaan;
+  baris persetujuan lama ditandai dicabut. Frontend mengakhiri sesi lokal
+  setelah penarikan persetujuan privasi dan menyegarkan status saat menerima
+  `PRIVACY_CONSENT_REQUIRED`.
+- Keamanan akun: melarang nonaktifkan/ubah peran diri sendiri (403); penjaga
+  super admin aktif terakhir (`409 LAST_SUPER_ADMIN`) menghitung dengan benar
+  dengan mengecualikan target; admin biasa tidak dapat menonaktifkan akun
+  pengelola lain; perubahan peran mencabut token akun target; aktivasi kembali
+  akun aktif ditolak `409 NOT_DEACTIVATED`.
+- Laporan historis: peserta nonaktif tetap dihitung/ditampilkan pada laporan
+  kehadiran dan yaumiyah periode saat ia masih anggota; tanggal tutup
+  keanggotaan mengikuti `MembershipRules::closingLeftDate()`; peserta
+  perempuan yang menarik persetujuan halangan dikeluarkan dari snapshot yang
+  belum Final, snapshot Final tetap (BR-20).
+- Hitungan percobaan login dibersihkan hanya untuk nama pengguna kanonik.
+- Perbaikan validasi dan integritas: `device` memakai `effective_from` yang
+  benar, batas harian tilawah dikunci dalam transaksi (0 halaman bukan hari
+  terisi), konflik unik log harian dibalas 409 `VERSION_CONFLICT`, kunci
+  idempotensi tilawah yang sudah dihapus lunak dibalas 409
+  `IDEMPOTENCY_CONFLICT`, validasi pengaturan `effective_from` dan
+  `mushaf_total_pages` 1-2000, tanggal lokal sesi laporan kehadiran,
+  persetujuan `halangan`/`exact_percentage` untuk akun laki-laki ditolak
+  422 `NOT_APPLICABLE`, `GET /admin/users?group_id=` tidak valid dibalas 422.
+- Frontend: perbaikan dari audit Fase 1-4 (sinkronisasi sesi/CSRF, penanganan
+  galat jaringan/offline, pembersihan data perangkat saat logout, aksesibilitas
+  dan konsistensi tipe API, serta pembaruan tampilan laporan
+  "Final (dikoreksi)").
+- `docs/api-openapi.yaml` `1.6.0-fase4-fixes`.
+
+### Catatan
+
+- Tetap ditunda: langganan push (FR-PRY-06/08), data-requests dan pengumuman
+  (P1/P2), lampiran/kode manual mentoring (P2), impor tajwid (menunggu lisensi
+  dan verifikasi 100 ayat), `adzan.wav` placeholder (PO-03), serta Fase 5
+  (UI/UX).
+
 ## [0.4.0] - 2026-12-31
 
 Fase 4 (Ibadah & PWA): jadwal sholat, kalender Hijriah/puasa, reader

@@ -19,11 +19,12 @@ vi.mock('@/api/client', async () => {
 
 vi.mock('@/lib/adzan', () => ({
   playAdzanAudio: vi.fn(async () => true),
+  primeAdzanAudio: vi.fn(async () => true),
   stopAdzanAudio: vi.fn(),
 }))
 
 import { api } from '@/api/client'
-import { playAdzanAudio } from '@/lib/adzan'
+import { playAdzanAudio, primeAdzanAudio } from '@/lib/adzan'
 import { deleteOfflineDb, getPrayerScheduleCache } from '@/lib/idb'
 import { prayerInstant } from '@/lib/prayer'
 import { useAuthStore } from './auth'
@@ -36,6 +37,7 @@ const mockedApi = api as unknown as {
   put: ReturnType<typeof vi.fn>
 }
 const mockedPlay = playAdzanAudio as unknown as ReturnType<typeof vi.fn>
+const mockedPrime = primeAdzanAudio as unknown as ReturnType<typeof vi.fn>
 
 const tegal: City = {
   id: 1,
@@ -269,6 +271,73 @@ describe('jadwal sholat, countdown, Hijriah, dan adzan (FR-PRY-01..07)', () => {
     )
     expect(prefs.prayerCity?.timezone).toBe('Asia/Makassar')
     expect(mockedApi.put).not.toHaveBeenCalled()
+  })
+
+  it('loads the new city even when the previous city fetch is still in flight', async () => {
+    installApi()
+    const prayer = usePrayerStore()
+    const originalGet = mockedApi.get.getMockImplementation()!
+
+    await prayer.initialize()
+
+    let resolveTegal: (value: unknown) => void = () => undefined
+    let tegalCalls = 0
+
+    mockedApi.get.mockImplementation(async (path: string, query?: Record<string, string>) => {
+      if (path === '/prayer-schedules' && query?.city === 'c-tegal') {
+        tegalCalls += 1
+
+        if (tegalCalls === 1) {
+          return new Promise((resolve) => {
+            resolveTegal = resolve
+          })
+        }
+      }
+
+      return originalGet(path, query)
+    })
+
+    const firstCity = prayer.setCity(tegal)
+
+    await vi.waitFor(() => {
+      expect(tegalCalls).toBe(1)
+    })
+
+    await prayer.setCity(makassar)
+
+    expect(prayer.selectedCity?.code).toBe('c-makassar')
+    expect(prayer.nextPrayer?.time).toBe('04:16')
+
+    resolveTegal({
+      data: {
+        city: tegal,
+        month: '2026-12',
+        days: [
+          {
+            ...(fixedDays['2026-12'][0] as Record<string, string>),
+            fajr: '05:59',
+          },
+        ],
+      },
+      meta: { source: 'provider', fetched_at: '2026-12-31T00:00:00.000Z' },
+    })
+
+    await firstCity
+
+    // Respons kota lama tidak boleh menimpa jadwal kota yang baru dipilih.
+    expect(prayer.selectedCity?.code).toBe('c-makassar')
+    expect(prayer.nextPrayer?.time).toBe('04:16')
+    expect(prayer.scheduleError).toBeNull()
+  })
+
+  it('unlocks adzan audio on the enabling gesture (FR-PRY-04)', async () => {
+    installApi()
+    const prayer = usePrayerStore()
+
+    await prayer.initialize()
+    prayer.setAdzanEnabled(true)
+
+    expect(mockedPrime).toHaveBeenCalledTimes(1)
   })
 
   it('falls back to the device cache with the official notice when the provider fails', async () => {

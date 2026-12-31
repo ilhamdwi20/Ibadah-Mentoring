@@ -11,6 +11,32 @@ import type { City } from '@/types/ibadah'
  * FR-AUTH-03: selama `must_change_password` aktif, aplikasi hanya membolehkan
  * layar ganti password. Router memeriksa `needsPasswordChange`.
  */
+export const LOGOUT_PENDING_KEY = 'ihm.logout_pending'
+
+function readLogoutPending(): boolean {
+  if (typeof localStorage === 'undefined') return false
+
+  try {
+    return localStorage.getItem(LOGOUT_PENDING_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeLogoutPending(pending: boolean): void {
+  if (typeof localStorage === 'undefined') return
+
+  try {
+    if (pending) {
+      localStorage.setItem(LOGOUT_PENDING_KEY, '1')
+    } else {
+      localStorage.removeItem(LOGOUT_PENDING_KEY)
+    }
+  } catch {
+    // Abaikan bila penyimpanan diblokir.
+  }
+}
+
 export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
   const consents = ref<MePayload['consents'] | null>(null)
@@ -25,11 +51,44 @@ export const useAuthStore = defineStore('auth', () => {
   const isAdmin = computed(() => role.value === 'admin' || role.value === 'super_admin')
   const isSuperAdmin = computed(() => role.value === 'super_admin')
 
+  let restorePromise: Promise<void> | null = null
+  let restoreChecked = false
+  let expirePromise: Promise<void> | null = null
+  let pendingLogoutTask: Promise<void> | null = null
+
   function applyMe(payload: MePayload): void {
     user.value = payload.user
     consents.value = payload.consents
     privacyNoticeVersion.value = payload.privacy_notice_version
     prayerPreference.value = payload.prayer_preference ?? null
+  }
+
+  function clearSessionState(): void {
+    user.value = null
+    consents.value = null
+    privacyNoticeVersion.value = null
+    prayerPreference.value = null
+    setBearerToken(null)
+  }
+
+  /**
+   * Cabut sesi di server. Bila gagal karena jaringan, catat flag logout
+   * tertunda agar pembukaan aplikasi berikutnya tidak memulihkan sesi lama.
+   */
+  async function revokeServerSession(): Promise<boolean> {
+    try {
+      await api.post('/auth/logout')
+      writeLogoutPending(false)
+      return true
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        writeLogoutPending(false)
+        return true
+      }
+
+      writeLogoutPending(true)
+      return false
+    }
   }
 
   async function login(username: string, password: string): Promise<boolean> {
@@ -48,6 +107,8 @@ export const useAuthStore = defineStore('auth', () => {
       }
 
       await fetchMe()
+      writeLogoutPending(false)
+      restoreChecked = true
       return true
     } catch (caught) {
       error.value = describeError(caught)
@@ -63,21 +124,57 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function logout(): Promise<void> {
-    try {
-      await api.post('/auth/logout')
-    } catch {
-      // Token mungkin sudah kedaluwarsa; sesi lokal tetap dibersihkan.
-    }
+    const revoked = await revokeServerSession()
 
-    // SEC-10: logout membersihkan seluruh data lokal (IndexedDB, Cache Storage,
-    // preferensi, tasbih) termasuk saat permintaan logout gagal.
+    // SEC-10: logout membersihkan seluruh data lokal (IndexedDB, Cache Storage
+    // milik aplikasi, preferensi, tasbih) termasuk saat permintaan logout gagal.
+    // Precache app shell Service Worker tidak dihapus agar PWA tetap offline.
     await cleanupLocalData()
 
-    user.value = null
-    consents.value = null
-    privacyNoticeVersion.value = null
-    prayerPreference.value = null
-    setBearerToken(null)
+    if (!revoked) {
+      // cleanupLocalData menghapus semua kunci ihm.*; tulis ulang flag setelahnya.
+      writeLogoutPending(true)
+    }
+
+    clearSessionState()
+    error.value = null
+    restoreChecked = true
+  }
+
+  /**
+   * Akhiri sesi lokal karena server menolak sesi (401): bersihkan data privat
+   * dan tampilkan pesan agar pengguna masuk kembali.
+   */
+  async function expireSession(): Promise<void> {
+    if (expirePromise) return expirePromise
+
+    expirePromise = (async () => {
+      await cleanupLocalData()
+      clearSessionState()
+      error.value = 'Sesi berakhir. Silakan masuk kembali.'
+      restoreChecked = true
+    })().finally(() => {
+      expirePromise = null
+    })
+
+    return expirePromise
+  }
+
+  /**
+   * Selesaikan logout tertunda saat koneksi kembali tersedia. Tidak memulihkan
+   * sesi apa pun; hanya memastikan cookie sesi lama dicabut di server.
+   */
+  async function retryPendingLogout(): Promise<void> {
+    if (user.value !== null || !readLogoutPending()) return
+    if (pendingLogoutTask) return pendingLogoutTask
+
+    pendingLogoutTask = (async () => {
+      await revokeServerSession()
+    })().finally(() => {
+      pendingLogoutTask = null
+    })
+
+    return pendingLogoutTask
   }
 
   async function changePassword(currentPassword: string, newPassword: string): Promise<boolean> {
@@ -116,6 +213,19 @@ export const useAuthStore = defineStore('auth', () => {
 
     try {
       await api.delete(`/me/consents/${type}`)
+
+      // BR-20: menarik persetujuan privasi menutup keanggotaan, menonaktifkan
+      // akun, dan mencabut semua token. Jangan memanggil /me (akan 401);
+      // bersihkan sesi lokal dan tampilkan pesan di layar masuk.
+      if (type === 'privacy') {
+        await cleanupLocalData()
+        clearSessionState()
+        error.value =
+          'Persetujuan privasi dicabut. Akun Anda dinonaktifkan; hubungi pembina untuk mengaktifkan kembali.'
+        restoreChecked = true
+        return true
+      }
+
       await fetchMe()
       return true
     } catch (caught) {
@@ -126,25 +236,46 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function fetchPrivacyNotice(): Promise<PrivacyNotice | null> {
     const result = await api.get<PrivacyNotice>('/privacy-notice')
+    privacyNoticeVersion.value = result.data?.version ?? null
     return result.data
   }
 
   /**
-   * Coba pulihkan sesi dari cookie saat aplikasi dibuka.
-   * 401 berarti belum masuk, bukan kesalahan.
+   * Coba pulihkan sesi dari cookie saat aplikasi dibuka. Single-flight dan
+   * hanya sekali per siklus aplikasi; 401 berarti belum masuk, bukan kesalahan.
+   *
+   * Bila logout sebelumnya gagal menjangkau server, selesaikan logout itu
+   * lebih dulu dan jangan memulihkan sesi lama.
    */
   async function restore(): Promise<void> {
-    loading.value = true
+    if (user.value !== null || restorePromise || restoreChecked) return
 
-    try {
-      await fetchMe()
-    } catch (caught) {
-      if (!(caught instanceof ApiError) || caught.status !== 401) {
-        error.value = describeError(caught)
+    restorePromise = (async () => {
+      if (readLogoutPending()) {
+        await revokeServerSession()
+        restoreChecked = true
+        return
       }
-    } finally {
-      loading.value = false
-    }
+
+      loading.value = true
+
+      try {
+        await fetchMe()
+        restoreChecked = true
+      } catch (caught) {
+        if (caught instanceof ApiError && caught.status === 401) {
+          restoreChecked = true
+        } else {
+          error.value = describeError(caught)
+        }
+      } finally {
+        loading.value = false
+      }
+    })().finally(() => {
+      restorePromise = null
+    })
+
+    return restorePromise
   }
 
   return {
@@ -167,6 +298,8 @@ export const useAuthStore = defineStore('auth', () => {
     revokeConsent,
     fetchPrivacyNotice,
     restore,
+    expireSession,
+    retryPendingLogout,
   }
 })
 
@@ -183,6 +316,14 @@ export function describeError(caught: unknown): string {
 
     if (caught.code === 'UNAUTHENTICATED') {
       return 'Sesi berakhir. Silakan masuk kembali.'
+    }
+
+    if (caught.code === 'CSRF_TOKEN_INVALID' || caught.code === 'CSRF_TOKEN_MISSING') {
+      return 'Sesi keamanan kedaluwarsa. Muat ulang halaman lalu coba lagi.'
+    }
+
+    if (caught.code === 'INVALID_RESPONSE') {
+      return 'Respons server tidak valid. Coba lagi.'
     }
 
     return caught.message

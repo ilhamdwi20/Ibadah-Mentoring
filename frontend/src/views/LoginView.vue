@@ -90,7 +90,7 @@ async function submit(): Promise<void> {
 
 .login__error {
   margin: 0;
-  color: #c0392b;
+  color: var(--danger-text);
   font-size: 0.875rem;
 }
 </style>

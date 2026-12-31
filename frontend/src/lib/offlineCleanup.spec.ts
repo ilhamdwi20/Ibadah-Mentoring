@@ -9,7 +9,7 @@ afterEach(async () => {
 })
 
 describe('pembersihan data lokal saat logout (SEC-10)', () => {
-  it('removes IndexedDB, Cache Storage, and all ihm.* keys without touching other data', async () => {
+  it('preserves the Workbox app-shell precache on logout while clearing private data', async () => {
     await putDataset({
       name: 'quran',
       version: '2026.1',
@@ -32,14 +32,20 @@ describe('pembersihan data lokal saat logout (SEC-10)', () => {
     localStorage.setItem('aplikasi-lain', 'tetap')
 
     const deleteCache = vi.fn(async () => true)
-    const keys = vi.fn(async () => ['workbox-precache', 'ihm-shell'])
+    const keys = vi.fn(async () => [
+      'workbox-precache-v2-http://localhost/',
+      'workbox-runtime-http://localhost/',
+      'ihm-shell',
+    ])
     vi.stubGlobal('caches', { keys, delete: deleteCache })
 
     await cleanupLocalData()
 
     expect(keys).toHaveBeenCalledTimes(1)
-    expect(deleteCache).toHaveBeenCalledWith('workbox-precache')
+    expect(deleteCache).toHaveBeenCalledTimes(1)
     expect(deleteCache).toHaveBeenCalledWith('ihm-shell')
+    expect(deleteCache).not.toHaveBeenCalledWith('workbox-precache-v2-http://localhost/')
+    expect(deleteCache).not.toHaveBeenCalledWith('workbox-runtime-http://localhost/')
 
     expect(localStorage.getItem('ihm.prefs')).toBeNull()
     expect(localStorage.getItem('ihm.tasbih')).toBeNull()

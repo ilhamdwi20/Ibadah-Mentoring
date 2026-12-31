@@ -134,7 +134,10 @@ describe('bookmark dan terakhir dibaca privat (FR-QRN-06, UAT-02)', () => {
   it('saves last read to the server and clears any pending entry', async () => {
     const auth = useAuthStore()
     auth.user = makeUser()
-    localStorage.setItem(PENDING_LAST_READ_KEY, JSON.stringify({ surah: 2, ayah: 10 }))
+    localStorage.setItem(
+      PENDING_LAST_READ_KEY,
+      JSON.stringify({ surah: 2, ayah: 10, username: 'budi' }),
+    )
     const saved = makeBookmark({ id: 5, type: 'last_read', surah: 3, ayah: 7 })
     mockedApi.put.mockResolvedValue({ data: saved })
     const bookmarks = useBookmarksStore()
@@ -157,8 +160,12 @@ describe('bookmark dan terakhir dibaca privat (FR-QRN-06, UAT-02)', () => {
 
     expect(queued.ok).toBe(false)
     expect(queued.queued).toBe(true)
-    expect(bookmarks.pending).toEqual({ surah: 4, ayah: 12 })
-    expect(JSON.parse(localStorage.getItem(PENDING_LAST_READ_KEY) ?? 'null')).toEqual({ surah: 4, ayah: 12 })
+    expect(bookmarks.pending).toEqual({ surah: 4, ayah: 12, username: 'budi' })
+    expect(JSON.parse(localStorage.getItem(PENDING_LAST_READ_KEY) ?? 'null')).toEqual({
+      surah: 4,
+      ayah: 12,
+      username: 'budi',
+    })
 
     const saved = makeBookmark({ id: 6, type: 'last_read', surah: 4, ayah: 12 })
     mockedApi.put.mockResolvedValueOnce({ data: saved })
@@ -185,6 +192,48 @@ describe('bookmark dan terakhir dibaca privat (FR-QRN-06, UAT-02)', () => {
     expect(bookmarks.error).toBe('Ayat tidak ditemukan.')
     expect(bookmarks.pending).toBeNull()
     expect(localStorage.getItem(PENDING_LAST_READ_KEY)).toBeNull()
+  })
+
+  it('does not flush a queued last read that belongs to a different username', async () => {
+    const auth = useAuthStore()
+    auth.user = makeUser()
+    localStorage.setItem(
+      PENDING_LAST_READ_KEY,
+      JSON.stringify({ surah: 4, ayah: 12, username: 'siti' }),
+    )
+    mockedApi.get.mockResolvedValue({ data: { bookmarks: [], last_read: null } })
+    const bookmarks = useBookmarksStore()
+
+    await bookmarks.load()
+
+    expect(mockedApi.put).not.toHaveBeenCalled()
+    expect(bookmarks.pending).toBeNull()
+    expect(bookmarks.lastRead).toBeNull()
+  })
+
+  it('ignores a double bookmark tap while the first request is still in flight', async () => {
+    const auth = useAuthStore()
+    auth.user = makeUser()
+    let resolvePost: (value: unknown) => void = () => undefined
+    mockedApi.post.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvePost = resolve
+        }),
+    )
+    const bookmarks = useBookmarksStore()
+
+    const first = bookmarks.toggle(2, 255)
+    const second = await bookmarks.toggle(2, 255)
+
+    expect(second).toEqual({ ok: false, busy: true })
+    expect(bookmarks.isBusy(2, 255)).toBe(true)
+    expect(mockedApi.post).toHaveBeenCalledTimes(1)
+
+    resolvePost({ data: makeBookmark() })
+    expect(await first).toEqual({ ok: true })
+    expect(bookmarks.isBusy(2, 255)).toBe(false)
+    expect(bookmarks.isBookmarked(2, 255)).toBe(true)
   })
 
   it('clears in-memory and queued data on logout reset', async () => {

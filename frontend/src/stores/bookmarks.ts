@@ -19,17 +19,19 @@ export const PENDING_LAST_READ_KEY = 'ihm.pending_last_read'
 interface PendingLastRead {
   surah: number
   ayah: number
+  username: string
 }
 
 interface ActionResult {
   ok: boolean
   needsLogin?: boolean
+  busy?: boolean
   queued?: boolean
   message?: string
 }
 
-function readPending(): PendingLastRead | null {
-  if (typeof localStorage === 'undefined') return null
+function readPending(username: string): PendingLastRead | null {
+  if (typeof localStorage === 'undefined' || username === '') return null
 
   try {
     const raw = localStorage.getItem(PENDING_LAST_READ_KEY)
@@ -43,9 +45,10 @@ function readPending(): PendingLastRead | null {
       typeof parsed.ayah === 'number' &&
       parsed.surah >= 1 &&
       parsed.surah <= 114 &&
-      parsed.ayah >= 1
+      parsed.ayah >= 1 &&
+      parsed.username === username
     ) {
-      return { surah: parsed.surah, ayah: parsed.ayah }
+      return { surah: parsed.surah, ayah: parsed.ayah, username: parsed.username }
     }
 
     return null
@@ -82,7 +85,24 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   const loading = ref(false)
   const loaded = ref(false)
   const error = ref<string | null>(null)
-  const pending = ref<PendingLastRead | null>(readPending())
+  const pending = ref<PendingLastRead | null>(null)
+  const busy = ref<Record<string, boolean>>({})
+
+  function markBusy(key: string, value: boolean): void {
+    busy.value = { ...busy.value, [key]: value }
+  }
+
+  function isRemoving(id: number): boolean {
+    return busy.value[`id:${id}`] === true
+  }
+
+  function isBusy(surah: number, ayah: number): boolean {
+    if (busy.value[`${surah}:${ayah}`] === true) return true
+
+    const item = bookmarkFor(surah, ayah)
+
+    return item !== undefined && isRemoving(item.id)
+  }
 
   function reset(): void {
     bookmarks.value = []
@@ -91,6 +111,7 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     loaded.value = false
     error.value = null
     pending.value = null
+    busy.value = {}
     writePending(null)
   }
 
@@ -103,9 +124,18 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
   }
 
   async function flushPending(): Promise<void> {
-    const queued = pending.value ?? readPending()
+    const username = auth.user?.username
 
-    if (!queued || !auth.isAuthenticated) return
+    if (!auth.isAuthenticated || !username) return
+
+    const queued =
+      pending.value?.username === username ? pending.value : readPending(username)
+
+    if (!queued) {
+      pending.value = null
+
+      return
+    }
 
     try {
       const response = await api.put<BookmarkItem>('/bookmarks/last-read', {
@@ -129,6 +159,14 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       return
     }
 
+    const username = auth.user?.username
+
+    if (!username) {
+      reset()
+      return
+    }
+
+    pending.value = readPending(username)
     loading.value = true
     error.value = null
 
@@ -156,6 +194,11 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       }
     }
 
+    const key = `${surah}:${ayah}`
+
+    if (busy.value[key]) return { ok: false, busy: true }
+
+    markBusy(key, true)
     error.value = null
 
     try {
@@ -174,6 +217,8 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       error.value = message
 
       return { ok: false, message }
+    } finally {
+      markBusy(key, false)
     }
   }
 
@@ -182,6 +227,11 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       return { ok: false, needsLogin: true, message: 'Masuk untuk mengelola bookmark Anda.' }
     }
 
+    const key = `id:${id}`
+
+    if (busy.value[key]) return { ok: false, busy: true }
+
+    markBusy(key, true)
     error.value = null
 
     try {
@@ -194,6 +244,8 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
       error.value = message
 
       return { ok: false, message }
+    } finally {
+      markBusy(key, false)
     }
   }
 
@@ -205,6 +257,9 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
         message: 'Masuk untuk menyimpan bookmark di semua perangkat Anda.',
       }
     }
+
+    // Cegah ketukan ganda mengirim POST/DELETE kedua sebelum respons pertama tiba.
+    if (isBusy(surah, ayah)) return { ok: false, busy: true }
 
     const existing = bookmarkFor(surah, ayah)
 
@@ -237,7 +292,11 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
         return { ok: false, message: caught.message }
       }
 
-      const queued: PendingLastRead = { surah, ayah }
+      const queued: PendingLastRead = {
+        surah,
+        ayah,
+        username: auth.user?.username ?? '',
+      }
       pending.value = queued
       writePending(queued)
 
@@ -259,6 +318,8 @@ export const useBookmarksStore = defineStore('bookmarks', () => {
     reset,
     bookmarkFor,
     isBookmarked,
+    isBusy,
+    isRemoving,
     flushPending,
     load,
     add,

@@ -43,7 +43,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
     });
 
     // --- Wajib login dan sudah ganti password --------------------------------
-    $routes->group('', ['filter' => ['auth', 'mustchangepassword', 'csrfapi']], static function (RouteCollection $routes): void {
+    $routes->group('', ['filter' => ['auth', 'mustchangepassword', 'privacyconsent', 'csrfapi']], static function (RouteCollection $routes): void {
         // FR-PRY-02: preferensi kota jadwal sholat milik pengguna login.
         $routes->put('me/prayer-preference', 'MeController::prayerPreference');
 
@@ -66,7 +66,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
     // dipakai pembina di grup bawah. Pendaftaran ganda membuat CI4 memilih yang
     // pertama, dan pembina akan tertangkap pemeriksaan keanggotaan peserta lalu
     // dibalas 404. Peserta sendiri membaca sesinya lewat endpoint di bawah.
-    $routes->group('mentoring', ['filter' => ['auth', 'mustchangepassword', 'csrfapi']], static function (RouteCollection $routes): void {
+    $routes->group('mentoring', ['filter' => ['auth', 'mustchangepassword', 'privacyconsent', 'csrfapi']], static function (RouteCollection $routes): void {
         $routes->post('scan', 'MentoringParticipantController::scan');
         $routes->get('my-sessions', 'MentoringParticipantController::mySessions');
         $routes->get('my-sessions/(:num)', 'MentoringParticipantController::mySession/$1');
@@ -77,7 +77,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
     // --- Peserta: yaumiyah (Fase 3) -----------------------------------------
     // Semua data milik peserta sendiri; role:user menolak pembina (403) dan
     // layanan tetap memeriksa pemilik serta gender untuk halangan.
-    $routes->group('yaumiyah', ['filter' => ['auth', 'mustchangepassword', 'role:user', 'csrfapi']], static function (RouteCollection $routes): void {
+    $routes->group('yaumiyah', ['filter' => ['auth', 'mustchangepassword', 'role:user', 'privacyconsent', 'csrfapi']], static function (RouteCollection $routes): void {
         $routes->get('targets', 'YaumiyahController::targets');
         $routes->put('targets', 'YaumiyahController::updateTargets');
 
@@ -123,9 +123,14 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
     $routes->group('admin', ['filter' => ['auth', 'mustchangepassword', 'role:admin', 'csrfapi']], static function (RouteCollection $routes): void {
         $routes->get('users', 'Admin\UsersController::index');
         $routes->post('users', 'Admin\UsersController::create');
+        $routes->post('users/import', 'Admin\UsersController::import');
         $routes->get('users/(:num)', 'Admin\UsersController::show/$1');
+        $routes->patch('users/(:num)', 'Admin\UsersController::update/$1');
         $routes->post('users/(:num)/reset-password', 'Admin\UsersController::resetPassword/$1');
         $routes->post('users/(:num)/deactivate', 'Admin\UsersController::deactivate/$1');
+        $routes->post('users/(:num)/reactivate', 'Admin\UsersController::reactivate/$1');
+        $routes->post('users/(:num)/memberships', 'Admin\UsersController::openMembership/$1');
+        $routes->post('users/(:num)/memberships/close', 'Admin\UsersController::closeMembership/$1');
 
         $routes->get('groups', 'Admin\GroupsController::index');
         $routes->get('my-groups', 'Admin\GroupsController::myGroups');
@@ -138,6 +143,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], static funct
         $routes->put('groups/(:num)/mentors', 'Admin\GroupsController::setMentors/$1');
 
         $routes->put('users/(:num)/role', 'Admin\UsersController::changeRole/$1');
+        $routes->post('privacy-notices', 'MetaController::publishPrivacyNotice');
 
         $routes->get('settings', 'Admin\SettingsController::index');
         $routes->put('settings', 'Admin\SettingsController::update');

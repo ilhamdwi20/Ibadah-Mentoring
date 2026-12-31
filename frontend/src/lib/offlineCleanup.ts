@@ -1,8 +1,11 @@
 /**
  * Pembersihan data lokal saat logout (SEC-10).
  *
- * Menghapus basis data offline IndexedDB, seluruh Cache Storage, dan kunci
- * localStorage milik aplikasi (`ihm.*`). Tidak memanggil API apa pun sehingga
+ * Menghapus basis data offline IndexedDB, Cache Storage milik aplikasi,
+ * dan kunci localStorage milik aplikasi (`ihm.*`). Cache precache Service
+ * Worker (app shell statis) dipertahankan agar PWA tetap dapat dibuka
+ * offline; respons privat tidak pernah masuk Cache Storage karena semua
+ * `/api/` memakai NetworkOnly (SEC-10). Tidak memanggil API apa pun sehingga
  * tetap berjalan walau sesi sudah kedaluwarsa atau perangkat offline.
  */
 
@@ -22,7 +25,11 @@ export async function cleanupLocalData(): Promise<void> {
   if (typeof caches !== 'undefined') {
     try {
       const names = await caches.keys()
-      await Promise.all(names.map((name) => caches.delete(name)))
+      // vite-plugin-pwa owns the Workbox precache/runtime caches for the
+      // static app shell. Deleting them would break offline navigation until
+      // the Service Worker updates, so only app-owned caches are removed.
+      const owned = names.filter((name) => !name.startsWith('workbox-'))
+      await Promise.all(owned.map((name) => caches.delete(name)))
     } catch {
       // Cache Storage bisa tidak tersedia di konteks non-secure.
     }

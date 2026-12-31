@@ -14,15 +14,17 @@ describe('pembantu pintasan Yaumiyah (FR-QRN-07)', () => {
     expect(componentLabel('matsurat_pm')).toBe("Al-Ma'tsurat petang")
   })
 
-  it('never turns a rewind or invalid page count into a negative or zero value', () => {
-    expect(normalizePages(-5)).toBe(1)
-    expect(normalizePages(0)).toBe(1)
-    expect(normalizePages('')).toBe(1)
-    expect(normalizePages('abc')).toBe(1)
-    expect(normalizePages(Number.NaN)).toBe(1)
+  it('accepts only a whole page count between 1 and 999', () => {
+    expect(normalizePages(-5)).toBeNull()
+    expect(normalizePages(0)).toBeNull()
+    expect(normalizePages('')).toBeNull()
+    expect(normalizePages('abc')).toBeNull()
+    expect(normalizePages(Number.NaN)).toBeNull()
+    expect(normalizePages(2.9)).toBeNull()
+    expect(normalizePages(100_000)).toBeNull()
     expect(normalizePages('3')).toBe(3)
-    expect(normalizePages(2.9)).toBe(2)
-    expect(normalizePages(100_000)).toBe(999)
+    expect(normalizePages(' 12 ')).toBe(12)
+    expect(normalizePages(999)).toBe(999)
   })
 
   it('builds a stable idempotency key within the server allowed format', () => {

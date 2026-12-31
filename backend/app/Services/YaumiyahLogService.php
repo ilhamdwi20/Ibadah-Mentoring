@@ -322,6 +322,17 @@ final class YaumiyahLogService
         } catch (\Throwable $e) {
             $this->db->transRollback();
 
+            // Balapan dua permintaan pertama untuk tanggal yang sama: baris
+            // sudah dibuat oleh permintaan lain. Jawab 409 dengan data segar,
+            // bukan 500 karena pelanggaran unique index.
+            if ($existing === null) {
+                $raced = $this->findLog($userId, $date);
+
+                if ($raced !== null) {
+                    return $this->conflict($date, $raced);
+                }
+            }
+
             throw $e;
         }
 
@@ -394,27 +405,12 @@ final class YaumiyahLogService
         $userId = (int) $actor['id'];
 
         // Idempotensi diperiksa lebih dulu: kiriman ulang tidak menggandakan
-        // walaupun kunci waktu sudah bergeser.
+        // walaupun kunci waktu sudah bergeser. Entri yang sudah dihapus lunak
+        // tidak boleh dianggap replay (kuncinya tetap terpakai).
         $existing = $this->findEntryByKey($userId, (string) $key);
 
         if ($existing !== null) {
-            if ((string) $existing['log_date'] === $date
-                && (int) $existing['pages'] === $pages
-                && (string) $existing['source'] === $source) {
-                $data = $this->presentEntry($existing);
-                $data['daily_total_pages'] = $this->dailyTilawahTotal($userId, $date);
-                $data['replay'] = true;
-
-                return ['ok' => true, 'replay' => true, 'data' => $data, 'status' => 200];
-            }
-
-            return [
-                'ok'      => false,
-                'error'   => 'IDEMPOTENCY_CONFLICT',
-                'status'  => 409,
-                'message' => 'idempotency_key sudah dipakai untuk entri lain.',
-                'fields'  => ['idempotency_key' => ['Kunci sudah dipakai dengan isi berbeda.']],
-            ];
+            return $this->resolveExistingKey($existing, $userId, $date, $pages, $source);
         }
 
         $target = $this->writableContext($userId, $date);
@@ -437,14 +433,6 @@ final class YaumiyahLogService
             ]);
         }
 
-        $dailyTotal = $this->dailyTilawahTotal($userId, $date);
-
-        if ($dailyTotal + $pages > $maxPages) {
-            return $this->validation([
-                'pages' => [sprintf('Total tilawah harian melebihi %d halaman.', $maxPages)],
-            ]);
-        }
-
         if ($this->calc->isHalanganOn($userId, $date)
             && $this->calc->excludesTilawah((string) $cycle['start_date'])) {
             return [
@@ -458,7 +446,32 @@ final class YaumiyahLogService
 
         $stamp = TimeService::toStorage(TimeService::now());
 
+        // Batas total halaman harian diperiksa ulang di dalam transaksi
+        // sesudah baris user dikunci, supaya dua permintaan bersamaan tidak
+        // dapat sama-sama lolos dan melebihi batas.
+        $this->db->transBegin();
+
         try {
+            $this->lockUserRow($userId);
+
+            $existingDuringTx = $this->findEntryByKey($userId, (string) $key);
+
+            if ($existingDuringTx !== null) {
+                $this->db->transRollback();
+
+                return $this->resolveExistingKey($existingDuringTx, $userId, $date, $pages, $source);
+            }
+
+            $dailyTotal = $this->dailyTilawahTotal($userId, $date);
+
+            if ($dailyTotal + $pages > $maxPages) {
+                $this->db->transRollback();
+
+                return $this->validation([
+                    'pages' => [sprintf('Total tilawah harian melebihi %d halaman.', $maxPages)],
+                ]);
+            }
+
             $this->db->table('tilawah_entries')->insert([
                 'user_id'           => $userId,
                 'log_date'          => $date,
@@ -471,19 +484,16 @@ final class YaumiyahLogService
                 'updated_at'        => $stamp,
             ]);
             $id = (int) $this->db->insertID();
+
+            $this->db->transCommit();
         } catch (\Throwable $e) {
+            $this->db->transRollback();
+
             // Balapan dua permintaan dengan kunci sama: kembalikan yang pertama.
             $race = $this->findEntryByKey($userId, (string) $key);
 
-            if ($race !== null
-                && (string) $race['log_date'] === $date
-                && (int) $race['pages'] === $pages
-                && (string) $race['source'] === $source) {
-                $data = $this->presentEntry($race);
-                $data['daily_total_pages'] = $this->dailyTilawahTotal($userId, $date);
-                $data['replay'] = true;
-
-                return ['ok' => true, 'replay' => true, 'data' => $data, 'status' => 200];
+            if ($race !== null) {
+                return $this->resolveExistingKey($race, $userId, $date, $pages, $source);
             }
 
             throw $e;
@@ -687,6 +697,62 @@ final class YaumiyahLogService
             ->where('idempotency_key', $key)
             ->get()
             ->getRowArray();
+    }
+
+    /**
+     * Tanggapi kunci idempotensi yang sudah ada: entri aktif dengan isi sama
+     * = replay 200; entri terhapus lunak atau isi berbeda = 409.
+     *
+     * @param array<string, mixed> $existing
+     *
+     * @return array{ok: bool, replay?: bool, error?: string, status?: int, message?: string, fields?: array<string, list<string>>, data?: array<string, mixed>}
+     */
+    private function resolveExistingKey(array $existing, int $userId, string $date, int $pages, string $source): array
+    {
+        if ($existing['deleted_at'] !== null) {
+            return [
+                'ok'      => false,
+                'error'   => 'IDEMPOTENCY_CONFLICT',
+                'status'  => 409,
+                'message' => 'idempotency_key sudah dipakai untuk entri yang telah dihapus.',
+                'fields'  => ['idempotency_key' => ['Kunci sudah dipakai untuk entri yang telah dihapus.']],
+            ];
+        }
+
+        if ((string) $existing['log_date'] === $date
+            && (int) $existing['pages'] === $pages
+            && (string) $existing['source'] === $source) {
+            $data = $this->presentEntry($existing);
+            $data['daily_total_pages'] = $this->dailyTilawahTotal($userId, $date);
+            $data['replay'] = true;
+
+            return ['ok' => true, 'replay' => true, 'data' => $data, 'status' => 200];
+        }
+
+        return [
+            'ok'      => false,
+            'error'   => 'IDEMPOTENCY_CONFLICT',
+            'status'  => 409,
+            'message' => 'idempotency_key sudah dipakai untuk entri lain.',
+            'fields'  => ['idempotency_key' => ['Kunci sudah dipakai dengan isi berbeda.']],
+        ];
+    }
+
+    /**
+     * Kunci baris pengguna di dalam transaksi (MySQL: FOR UPDATE; SQLite:
+     * tulis kosong untuk mengambil kunci basis data).
+     */
+    private function lockUserRow(int $userId): void
+    {
+        $driver = strtolower((string) $this->db->DBDriver);
+
+        if (str_contains($driver, 'sqlite')) {
+            $this->db->query('UPDATE users SET updated_at = updated_at WHERE id = ?', [$userId]);
+
+            return;
+        }
+
+        $this->db->query('SELECT id FROM users WHERE id = ? FOR UPDATE', [$userId]);
     }
 
     private function dailyTilawahTotal(int $userId, string $date): int

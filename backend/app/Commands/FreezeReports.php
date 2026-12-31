@@ -2,6 +2,7 @@
 
 namespace App\Commands;
 
+use App\Services\AttendanceReportService;
 use App\Services\YaumiyahReportService;
 use CodeIgniter\CLI\BaseCommand;
 use CodeIgniter\CLI\CLI;
@@ -28,11 +29,18 @@ class FreezeReports extends BaseCommand
     public function run(array $params)
     {
         $result = (new YaumiyahReportService())->freezeDue();
+        $attendance = (new AttendanceReportService())->freezeDue();
 
         CLI::write(sprintf(
-            'Periode diperiksa: %d, snapshot baru: %d.',
+            'Periode yaumiyah diperiksa: %d, snapshot baru: %d.',
             $result['periods'],
             $result['snapshots']
+        ));
+
+        CLI::write(sprintf(
+            'Periode kehadiran diperiksa: %d, snapshot baru: %d.',
+            $attendance['periods'],
+            $attendance['snapshots']
         ));
 
         return EXIT_SUCCESS;

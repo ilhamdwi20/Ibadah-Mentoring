@@ -53,9 +53,19 @@ const CSRF_HEADER = 'X-CSRF-TOKEN'
 
 /** Bearer token hanya dipakai bila klien bukan browser (mis. aplikasi mobile). */
 let bearerToken: string | null = null
+let csrfRequest: Promise<string> | null = null
+let unauthorizedHandler: (() => void) | null = null
 
 export function setBearerToken(token: string | null): void {
   bearerToken = token
+}
+
+/**
+ * Daftarkan penanganan global 401 (sesi dicabut/di-reset/dinonaktifkan).
+ * Mengembalikan `null` untuk melepas handler.
+ */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  unauthorizedHandler = handler
 }
 
 function readCookie(name: string): string | null {
@@ -65,7 +75,60 @@ function readCookie(name: string): string | null {
     .split('; ')
     .find((row) => row.startsWith(`${name}=`))
 
-  return match ? decodeURIComponent(match.slice(name.length + 1)) : null
+  if (!match) return null
+
+  try {
+    return decodeURIComponent(match.slice(name.length + 1))
+  } catch {
+    return null
+  }
+}
+
+function parseJsonText(text: string): unknown | null {
+  if (!text) return {}
+
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    return null
+  }
+}
+
+function csrfErrorMessage(status: number): ApiError {
+  return new ApiError(status, {
+    code: 'CSRF_BOOTSTRAP_FAILED',
+    message: 'Tidak dapat menyiapkan token keamanan.',
+  })
+}
+
+/**
+ * Ambil token CSRF baru dari server. Single-flight: beberapa permintaan tulis
+ * pertama yang berjalan bersamaan berbagi satu bootstrap, sehingga header
+ * selalu cocok dengan cookie terakhir.
+ */
+function requestCsrfToken(): Promise<string> {
+  if (csrfRequest) return csrfRequest
+
+  csrfRequest = (async () => {
+    const response = await fetch(`${API_BASE}/auth/csrf`, {
+      credentials: 'include',
+      headers: { Accept: 'application/json' },
+    })
+
+    const parsed = parseJsonText(await response.text())
+
+    if (!response.ok) throw csrfErrorMessage(response.status)
+
+    const token = (parsed as Partial<ApiSuccess<{ csrf_token: string }>> | null)?.data?.csrf_token
+
+    if (typeof token !== 'string' || token === '') throw csrfErrorMessage(response.status)
+
+    return token
+  })().finally(() => {
+    csrfRequest = null
+  })
+
+  return csrfRequest
 }
 
 /**
@@ -76,20 +139,7 @@ export async function ensureCsrfToken(): Promise<string> {
   const existing = readCookie(CSRF_COOKIE)
   if (existing) return existing
 
-  const response = await fetch(`${API_BASE}/auth/csrf`, {
-    credentials: 'include',
-    headers: { Accept: 'application/json' },
-  })
-
-  if (!response.ok) {
-    throw new ApiError(response.status, {
-      code: 'CSRF_BOOTSTRAP_FAILED',
-      message: 'Tidak dapat menyiapkan token keamanan.',
-    })
-  }
-
-  const body = (await response.json()) as ApiSuccess<{ csrf_token: string }>
-  return body.data.csrf_token
+  return requestCsrfToken()
 }
 
 interface RequestOptions {
@@ -116,7 +166,14 @@ function buildUrl(path: string, query?: RequestOptions['query']): string {
   return qs ? `${url}?${qs}` : url
 }
 
-export async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiSuccess<T>> {
+const AUTH_HANDLER_SKIP = new Set(['/auth/login', '/auth/logout', '/auth/csrf'])
+
+async function performRequest<T>(
+  path: string,
+  options: RequestOptions,
+  allowCsrfRetry: boolean,
+  csrfOverride: string | null = null,
+): Promise<ApiSuccess<T>> {
   const method = options.method ?? 'GET'
   const isWrite = method !== 'GET'
   const headers: Record<string, string> = { Accept: 'application/json' }
@@ -129,7 +186,7 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     headers['Authorization'] = `Bearer ${bearerToken}`
   } else if (isWrite) {
     // Hanya klien berbasis cookie yang memerlukan token anti-CSRF.
-    headers[CSRF_HEADER] = await ensureCsrfToken()
+    headers[CSRF_HEADER] = csrfOverride ?? (await ensureCsrfToken())
   }
 
   const response = await fetch(buildUrl(path, options.query), {
@@ -141,13 +198,58 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   })
 
   const text = await response.text()
-  const parsed = text ? (JSON.parse(text) as unknown) : {}
+  const parsed = parseJsonText(text)
 
   if (!response.ok) {
-    throw new ApiError(response.status, parsed as ApiErrorBody)
+    const body =
+      parsed !== null && typeof parsed === 'object'
+        ? (parsed as ApiErrorBody)
+        : {
+            code: `HTTP_${response.status}`,
+            message:
+              response.status >= 500
+                ? 'Server sedang bermasalah. Coba lagi beberapa saat.'
+                : 'Permintaan gagal.',
+          }
+
+    const error = new ApiError(response.status, body)
+
+    // Token CSRF dapat kedaluwarsa saat tab lama dibuka kembali. Perbarui
+    // token sekali lalu ulangi permintaan yang sama.
+    if (
+      !bearerToken &&
+      allowCsrfRetry &&
+      response.status === 403 &&
+      (error.code === 'CSRF_TOKEN_INVALID' || error.code === 'CSRF_TOKEN_MISSING')
+    ) {
+      const freshToken = await requestCsrfToken()
+
+      return performRequest<T>(path, options, false, freshToken)
+    }
+
+    if (response.status === 401 && !AUTH_HANDLER_SKIP.has(path)) {
+      try {
+        unauthorizedHandler?.()
+      } catch {
+        // Penanganan sesi tidak boleh menutupi galat API asli.
+      }
+    }
+
+    throw error
+  }
+
+  if (parsed === null) {
+    throw new ApiError(response.status, {
+      code: 'INVALID_RESPONSE',
+      message: 'Respons server tidak valid. Coba lagi.',
+    })
   }
 
   return parsed as ApiSuccess<T>
+}
+
+export async function request<T>(path: string, options: RequestOptions = {}): Promise<ApiSuccess<T>> {
+  return performRequest<T>(path, options, true)
 }
 
 export const api = {

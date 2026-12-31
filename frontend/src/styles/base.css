@@ -128,14 +128,14 @@ button {
 }
 
 .notice--error {
-  border-left: 4px solid #d93025;
+  border-left: 4px solid var(--danger-text);
 }
 
 .chip {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: var(--touch-target);
   padding: 0 0.75rem;
   border: 1px solid var(--surface-field-border);
   border-radius: var(--radius-pill);

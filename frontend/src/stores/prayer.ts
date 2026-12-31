@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { api, ApiError } from '@/api/client'
-import { playAdzanAudio, stopAdzanAudio } from '@/lib/adzan'
+import { playAdzanAudio, primeAdzanAudio, stopAdzanAudio } from '@/lib/adzan'
 import { addDays, fastingOn, reasonLabel, toHijri, type HijriParts } from '@/lib/hijri'
 import { getDataset, getPrayerScheduleCache, putDataset, putPrayerScheduleCache } from '@/lib/idb'
 import {
@@ -104,6 +104,8 @@ export const usePrayerStore = defineStore('prayer', () => {
 
   let timer: number | null = null
   let initPromise: Promise<void> | null = null
+  let scheduleRequest = 0
+  let scheduleLoadingKey: string | null = null
 
   const selectedCity = computed<City | null>(() => prefs.prayerCity)
   const timeZone = computed(() => selectedCity.value?.timezone ?? DEFAULT_TIMEZONE)
@@ -275,6 +277,9 @@ export const usePrayerStore = defineStore('prayer', () => {
     now.value = new Date()
 
     if (!city) {
+      scheduleRequest += 1
+      scheduleLoading.value = false
+      scheduleLoadingKey = null
       hijriPayload.value = null
       fastingPayload.value = null
       calendarForDate.value = null
@@ -294,10 +299,11 @@ export const usePrayerStore = defineStore('prayer', () => {
     city: City,
     month: string,
     notice: string | null,
+    isCurrent: () => boolean = () => selectedCity.value?.code === city.code,
   ): Promise<boolean> {
     const cached = await getPrayerScheduleCache(`${city.code}:${month}`)
 
-    if (!cached) return false
+    if (!cached || !isCurrent()) return false
 
     const payload = cached.payload as PrayerSchedulePayload
 
@@ -325,6 +331,9 @@ export const usePrayerStore = defineStore('prayer', () => {
     const city = selectedCity.value
 
     if (!city) {
+      scheduleRequest += 1
+      scheduleLoading.value = false
+      scheduleLoadingKey = null
       schedules.value = {}
       scheduleMetas.value = {}
       scheduleError.value = null
@@ -332,9 +341,13 @@ export const usePrayerStore = defineStore('prayer', () => {
       return
     }
 
-    if (scheduleLoading.value) return
+    if (scheduleLoading.value && scheduleLoadingKey === city.code && scheduleCityCode.value === city.code) {
+      return
+    }
 
+    const requestId = ++scheduleRequest
     scheduleLoading.value = true
+    scheduleLoadingKey = city.code
 
     if (scheduleCityCode.value !== city.code) {
       schedules.value = {}
@@ -342,14 +355,21 @@ export const usePrayerStore = defineStore('prayer', () => {
       scheduleCityCode.value = city.code
     }
 
+    const isCurrent = (): boolean =>
+      requestId === scheduleRequest && selectedCity.value?.code === city.code
+
     const errors: string[] = []
 
     try {
       const months = targetMonths(new Date(), city.timezone)
 
       for (const month of months) {
+        if (!isCurrent()) return
+
         if (isNavigatorOffline()) {
-          const hasCache = await applyCachedMonth(city, month, 'Menampilkan jadwal tersimpan.')
+          const hasCache = await applyCachedMonth(city, month, 'Menampilkan jadwal tersimpan.', isCurrent)
+
+          if (!isCurrent()) return
 
           if (!hasCache) {
             errors.push(`Mode offline: jadwal bulan ${month} belum tersimpan di perangkat.`)
@@ -364,7 +384,7 @@ export const usePrayerStore = defineStore('prayer', () => {
             month,
           })
 
-          if (selectedCity.value?.code !== city.code) return
+          if (!isCurrent()) return
 
           const meta = normalizeMeta(response.meta)
 
@@ -384,9 +404,11 @@ export const usePrayerStore = defineStore('prayer', () => {
             // Cache IndexedDB opsional; jadwal sudah tersedia di memori.
           }
         } catch (caught) {
-          if (selectedCity.value?.code !== city.code) return
+          if (!isCurrent()) return
 
-          const hasCache = await applyCachedMonth(city, month, 'Menampilkan jadwal tersimpan.')
+          const hasCache = await applyCachedMonth(city, month, 'Menampilkan jadwal tersimpan.', isCurrent)
+
+          if (!isCurrent()) return
 
           if (!hasCache) {
             if (caught instanceof ApiError) {
@@ -402,11 +424,14 @@ export const usePrayerStore = defineStore('prayer', () => {
         }
       }
     } finally {
-      if (selectedCity.value?.code === city.code) {
-        scheduleError.value = errors.length > 0 ? errors.join(' ') : null
-      }
+      if (requestId === scheduleRequest) {
+        if (selectedCity.value?.code === city.code) {
+          scheduleError.value = errors.length > 0 ? errors.join(' ') : null
+        }
 
-      scheduleLoading.value = false
+        scheduleLoading.value = false
+        scheduleLoadingKey = null
+      }
     }
   }
 
@@ -516,6 +541,9 @@ export const usePrayerStore = defineStore('prayer', () => {
     lastAdzanError.value = null
 
     if (value) {
+      // Unlock autoplay pada gesture pengguna ini; pemutaran terjadwal nanti
+      // memakai elemen audio yang sama sehingga tidak diblokir peramban.
+      void primeAdzanAudio()
       adzanNotice.value =
         'Suara adzan aktif. Berbunyi saat aplikasi terbuka; tidak bersuara saat aplikasi ditutup.'
     } else {
@@ -556,6 +584,9 @@ export const usePrayerStore = defineStore('prayer', () => {
 
   function resetMemory(): void {
     initPromise = null
+    scheduleRequest += 1
+    scheduleLoading.value = false
+    scheduleLoadingKey = null
     cities.value = []
     provinces.value = []
     citiesLoaded.value = false

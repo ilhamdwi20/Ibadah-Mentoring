@@ -8,6 +8,7 @@ import type { QuranAyah } from '@/types/ibadah'
 defineProps<{
   ayah: QuranAyah
   bookmarked: boolean
+  bookmarkBusy: boolean
   showTranslation: boolean
   showLatin: boolean
   showTafsir: boolean
@@ -49,9 +50,10 @@ defineEmits<{
         class="chip"
         type="button"
         :aria-pressed="bookmarked"
+        :disabled="bookmarkBusy"
         @click="$emit('bookmark', ayah)"
       >
-        {{ bookmarked ? 'Tersimpan' : 'Bookmark' }}
+        {{ bookmarkBusy ? 'Menyimpan…' : bookmarked ? 'Tersimpan' : 'Bookmark' }}
       </button>
       <button class="chip" type="button" @click="$emit('last-read', ayah)">
         Terakhir dibaca
@@ -128,7 +130,7 @@ defineEmits<{
 
 .ayah__error {
   margin: 0;
-  color: #d93025;
+  color: var(--danger-text);
   font-size: 0.875rem;
 }
 </style>

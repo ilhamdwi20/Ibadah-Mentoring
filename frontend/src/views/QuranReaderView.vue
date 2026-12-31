@@ -86,7 +86,14 @@ function ayahKey(ayah: QuranAyah): string {
 function scrollToHash(): void {
   if (typeof document === 'undefined' || !route.hash) return
 
-  const id = decodeURIComponent(route.hash.slice(1))
+  let id = route.hash.slice(1)
+
+  try {
+    id = decodeURIComponent(id)
+  } catch {
+    // Hash tidak lengkap (mis. #%) tetap dicoba apa adanya tanpa melempar galat.
+  }
+
   const target = document.getElementById(id)
 
   if (target && typeof target.scrollIntoView === 'function') {
@@ -148,6 +155,20 @@ watch(
   () => [route.name, route.params.nomor, route.params.juz],
   () => {
     if (mounted) void load()
+  },
+)
+
+// Sesi dapat pulih setelah komponen dipasang (mis. restore selesai belakangan).
+watch(
+  () => auth.isAuthenticated,
+  (isAuthenticated) => {
+    if (!mounted) return
+
+    if (isAuthenticated) {
+      void bookmarks.load()
+    } else {
+      bookmarks.reset()
+    }
   },
 )
 
@@ -241,6 +262,8 @@ async function onBookmark(ayah: QuranAyah): Promise<void> {
 
   const wasBookmarked = bookmarks.isBookmarked(ayah.surah, ayah.ayah)
   const result = await bookmarks.toggle(ayah.surah, ayah.ayah)
+
+  if (result.busy) return
 
   if (result.needsLogin) {
     loginPrompt.value = result.message ?? 'Masuk untuk menyimpan bookmark.'
@@ -471,6 +494,7 @@ onBeforeUnmount(() => {
           :key="ayahKey(ayah)"
           :ayah="ayah"
           :bookmarked="bookmarks.isBookmarked(ayah.surah, ayah.ayah)"
+          :bookmark-busy="bookmarks.isBusy(ayah.surah, ayah.ayah)"
           :show-translation="showTranslation"
           :show-latin="showLatin"
           :show-tafsir="showTafsir"

@@ -4,6 +4,7 @@ namespace App\Controllers\Api\V1\Admin;
 
 use App\Controllers\Api\V1\BaseApiController;
 use App\Libraries\ApiResponse;
+use App\Libraries\XlsxReader;
 use App\Models\UserModel;
 use App\Services\AuthService;
 use App\Services\UserService;
@@ -44,7 +45,13 @@ class UsersController extends BaseApiController
         }
 
         if ($groupId !== null && $groupId !== '') {
-            $filter['group_id'] = (int) $groupId;
+            if (! is_string($groupId) || preg_match('/^[1-9]\d*$/', trim($groupId)) !== 1) {
+                return $this->fail('VALIDATION_ERROR', 'Filter kelompok tidak valid.', 422, [
+                    'group_id' => ['Filter kelompok harus bilangan bulat positif.'],
+                ]);
+            }
+
+            $filter['group_id'] = (int) trim($groupId);
         }
 
         $users = (new UserService())->listUsers($actor, $filter);
@@ -179,17 +186,251 @@ class UsersController extends BaseApiController
             return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
         }
 
-        if (($actor['role'] ?? '') !== 'super_admin' && ($actor['id'] ?? 0) === $id) {
-            return $this->fail('FORBIDDEN', 'Anda tidak dapat menonaktifkan akun sendiri.', 403);
-        }
-
         $result = (new UserService())->deactivate($actor, $id);
 
         if (! $result['ok']) {
-            return $this->notFound();
+            $code = $result['error'] ?? 'NOT_FOUND';
+
+            if ($code === 'NOT_FOUND') {
+                return $this->notFound();
+            }
+
+            if ($code === 'FORBIDDEN') {
+                return $this->fail('FORBIDDEN', 'Anda tidak dapat menonaktifkan akun ini.', 403);
+            }
+
+            if ($code === 'LAST_SUPER_ADMIN') {
+                return $this->fail('LAST_SUPER_ADMIN', 'Super admin aktif terakhir tidak dapat dinonaktifkan.', 409);
+            }
+
+            return $this->fail($code, 'Akun tidak dapat dinonaktifkan.', $result['status'] ?? 422);
         }
 
         return $this->ok(['deactivated' => true]);
+    }
+
+    /**
+     * PATCH /api/v1/admin/users/{id} (FR-AUTH-05)
+     *
+     * Hanya field peserta yang diizinkan; role, password, dan status akun
+     * ditolak (SEC-03).
+     */
+    public function update(int $id): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $result = (new UserService())->updateParticipant($actor, $id, $this->payload());
+
+        if (! $result['ok']) {
+            $code = $result['error'] ?? 'VALIDATION_ERROR';
+
+            if ($code === 'NOT_FOUND') {
+                return $this->notFound();
+            }
+
+            if ($code === 'FORBIDDEN') {
+                return $this->fail('FORBIDDEN', 'Anda tidak dapat mengubah akun ini.', 403);
+            }
+
+            return $this->fail($code, 'Data peserta tidak valid.', $result['status'] ?? 422, $result['fields'] ?? []);
+        }
+
+        return $this->ok(UserModel::present($result['user']));
+    }
+
+    /**
+     * POST /api/v1/admin/users/import (FR-AUTH-01)
+     *
+     * Menerima berkas .xlsx (multipart `file`) atau `file_base64`. Semua akun
+     * dibuat atomik; daftar password sementara dikembalikan sekali.
+     */
+    public function import(): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $binary = null;
+        $file   = $this->request->getFile('file');
+
+        if ($file !== null && $file->isValid()) {
+            if ($file->getSize() > 2 * 1024 * 1024) {
+                return $this->fail('VALIDATION_ERROR', 'Berkas terlalu besar.', 422, [
+                    'file' => ['Ukuran berkas maksimal 2 MB.'],
+                ]);
+            }
+
+            $binary = file_get_contents($file->getTempName());
+        } else {
+            $payload = $this->payload();
+            $encoded = $payload['file_base64'] ?? null;
+
+            if (is_string($encoded) && $encoded !== '') {
+                $decoded = base64_decode($encoded, true);
+
+                if ($decoded !== false) {
+                    if (strlen($decoded) > 2 * 1024 * 1024) {
+                        return $this->fail('VALIDATION_ERROR', 'Berkas terlalu besar.', 422, [
+                            'file' => ['Ukuran berkas maksimal 2 MB.'],
+                        ]);
+                    }
+
+                    $binary = $decoded;
+                }
+            }
+        }
+
+        if (! is_string($binary) || $binary === '') {
+            return $this->fail('VALIDATION_ERROR', 'Berkas impor wajib diunggah.', 422, [
+                'file' => ['Unggah berkas .xlsx maksimal 2 MB.'],
+            ]);
+        }
+
+        if (! str_starts_with($binary, "PK\x03\x04")) {
+            return $this->fail('VALIDATION_ERROR', 'Berkas harus berformat .xlsx.', 422, [
+                'file' => ['Berkas harus berformat .xlsx.'],
+            ]);
+        }
+
+        try {
+            $rows = XlsxReader::readRows($binary);
+        } catch (\Throwable $e) {
+            return $this->fail('VALIDATION_ERROR', 'Berkas tidak dapat dibaca.', 422, [
+                'file' => ['Berkas .xlsx rusak atau tidak didukung.'],
+            ]);
+        }
+
+        $result = (new UserService())->importParticipants($actor, $rows);
+
+        if (! $result['ok']) {
+            return $this->fail(
+                $result['error'] ?? 'VALIDATION_ERROR',
+                $result['message'] ?? 'Impor gagal.',
+                $result['status'] ?? 422,
+                $result['fields'] ?? []
+            );
+        }
+
+        return $this->ok([
+            'count'   => $result['count'],
+            'created' => $result['created'],
+        ], [], 201);
+    }
+
+    /**
+     * POST /api/v1/admin/users/{id}/reactivate (FR-AUTH-08, BR-20)
+     */
+    public function reactivate(int $id): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $result = (new UserService())->reactivate($actor, $id, $this->payload());
+
+        if (! $result['ok']) {
+            $code = $result['error'] ?? 'VALIDATION_ERROR';
+
+            if ($code === 'NOT_FOUND') {
+                return $this->notFound();
+            }
+
+            if ($code === 'NOT_DEACTIVATED') {
+                return $this->fail('NOT_DEACTIVATED', 'Akun tidak dalam keadaan nonaktif.', 409);
+            }
+
+            return $this->fail($code, 'Akun tidak dapat diaktifkan kembali.', $result['status'] ?? 422, $result['fields'] ?? []);
+        }
+
+        return $this->ok([
+            'reactivated' => true,
+            'user'        => UserModel::present($result['user']),
+        ]);
+    }
+
+    /**
+     * POST /api/v1/admin/users/{id}/memberships (FR-AUTH-05, BR-02, BR-15)
+     */
+    public function openMembership(int $id): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $result = (new UserService())->openMembership($actor, $id, $this->payload());
+
+        if (! $result['ok']) {
+            $code = $result['error'] ?? 'VALIDATION_ERROR';
+
+            if ($code === 'NOT_FOUND') {
+                return $this->notFound();
+            }
+
+            if ($code === 'FORBIDDEN') {
+                return $this->fail('FORBIDDEN', 'Pindah kelompok hanya dapat dilakukan super admin.', 403);
+            }
+
+            if ($code === 'PRIVACY_CONSENT_REQUIRED') {
+                return $this->fail($code, $result['message'] ?? 'Persetujuan privasi belum tercatat.', 422, $result['fields'] ?? []);
+            }
+
+            return $this->fail($code, 'Keanggotaan tidak valid.', $result['status'] ?? 422, $result['fields'] ?? []);
+        }
+
+        return $this->ok($this->presentMembership($result['membership']), [], 201);
+    }
+
+    /**
+     * POST /api/v1/admin/users/{id}/memberships/close (FR-AUTH-05, BR-15)
+     */
+    public function closeMembership(int $id): ResponseInterface
+    {
+        $actor = $this->user();
+
+        if ($actor === null) {
+            return $this->fail('UNAUTHENTICATED', 'Sesi tidak ditemukan.', 401);
+        }
+
+        $result = (new UserService())->closeMembership($actor, $id, $this->payload());
+
+        if (! $result['ok']) {
+            $code = $result['error'] ?? 'VALIDATION_ERROR';
+
+            if ($code === 'NOT_FOUND') {
+                return $this->notFound();
+            }
+
+            return $this->fail($code, 'Keanggotaan tidak dapat ditutup.', $result['status'] ?? 422, $result['fields'] ?? []);
+        }
+
+        return $this->ok($this->presentMembership($result['membership']));
+    }
+
+    /**
+     * @param array<string, mixed> $row
+     *
+     * @return array<string, mixed>
+     */
+    private function presentMembership(array $row): array
+    {
+        return [
+            'id'          => (int) ($row['id'] ?? 0),
+            'user_id'     => (int) ($row['user_id'] ?? 0),
+            'group_id'    => (int) ($row['group_id'] ?? 0),
+            'joined_date' => $row['joined_date'] ?? null,
+            'left_date'   => $row['left_date'] ?? null,
+            'cancelled'   => (bool) ($row['cancelled'] ?? false),
+        ];
     }
 
     /**
@@ -211,14 +452,15 @@ class UsersController extends BaseApiController
         $result = (new UserService())->changeRole($actor, $id, $role);
 
         if (! $result['ok']) {
-            return $this->fail(
-                $result['error'] ?? 'VALIDATION_ERROR',
-                $result['error'] === 'FORBIDDEN'
-                    ? 'Hanya super admin yang dapat mengubah peran.'
-                    : ($result['error'] === 'NOT_FOUND' ? 'Sumber daya tidak ditemukan.' : 'Peran tidak valid.'),
-                $result['status'] ?? 422,
-                $result['fields'] ?? []
-            );
+            $code = $result['error'] ?? 'VALIDATION_ERROR';
+            $message = match ($code) {
+                'FORBIDDEN'        => 'Anda tidak dapat mengubah peran akun ini.',
+                'NOT_FOUND'        => 'Sumber daya tidak ditemukan.',
+                'LAST_SUPER_ADMIN' => 'Super admin aktif terakhir tidak dapat diturunkan perannya.',
+                default            => 'Peran tidak valid.',
+            };
+
+            return $this->fail($code, $message, $result['status'] ?? 422, $result['fields'] ?? []);
         }
 
         return $this->ok(['role' => $role]);

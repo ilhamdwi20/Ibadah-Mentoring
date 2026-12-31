@@ -3,19 +3,22 @@
 namespace App\Services;
 
 use App\Libraries\AttendanceStatus;
+use App\Libraries\AuditLogger;
 use App\Libraries\CycleService;
 use App\Libraries\GroupScope;
 use App\Libraries\TimeService;
 use CodeIgniter\Database\BaseConnection;
 
 /**
- * Laporan kehadiran (FR-MNT-13, FR-RPT-01, 04, 06; BR-10, BR-11).
+ * Laporan kehadiran (FR-MNT-13, FR-RPT-01, 04, 06; BR-10, BR-11, BR-18).
  *
  * Persentase = Hadir / jumlah sesi closed yang tidak dibatalkan di mana
  * pengguna adalah peserta (BR-10). Tanpa sesi -> "—" bukan 0%.
  *
  * Label status mengikuti BR-11: Sementara sampai semua siklus yang beririsan
- * berstatus Final; sesudahnya Final.
+ * berstatus Final; sesudahnya Final dan hasilnya dibekukan sebagai snapshot.
+ * Koreksi data sesudah Final membuat versi snapshot baru berlabel
+ * "Final (dikoreksi)" (BR-18).
  */
 final class AttendanceReportService
 {
@@ -23,17 +26,20 @@ final class AttendanceReportService
     private GroupScope $scope;
     private CycleService $cycles;
     private AttendanceService $attendance;
+    private AuditLogger $audit;
 
     public function __construct(
         ?BaseConnection $db = null,
         ?GroupScope $scope = null,
         ?CycleService $cycles = null,
-        ?AttendanceService $attendance = null
+        ?AttendanceService $attendance = null,
+        ?AuditLogger $audit = null
     ) {
         $this->db         = $db ?? db_connect();
         $this->scope      = $scope ?? new GroupScope($this->db);
         $this->cycles     = $cycles ?? new CycleService($this->db);
         $this->attendance = $attendance ?? new AttendanceService($this->db, $this->scope, null, null);
+        $this->audit      = $audit ?? new AuditLogger($this->db);
     }
 
     /**
@@ -41,7 +47,7 @@ final class AttendanceReportService
      *
      * @param array<string, mixed> $actor
      *
-     * @return array{ok: bool, error?: string, status?: int, report?: array<string, mixed>}
+     * @return array{ok: bool, error?: string, status?: int, fields?: array<string, string|list<string>>, report?: array<string, mixed>}
      */
     public function build(array $actor, int $groupId, string $periodType, string $periodStart, string $periodEnd): array
     {
@@ -77,18 +83,46 @@ final class AttendanceReportService
             return ['ok' => false, 'error' => 'VALIDATION_ERROR', 'status' => 422, 'fields' => $errors];
         }
 
+        $status = $this->periodStatus($groupId, $periodStart, $periodEnd);
+
+        if ($status !== 'Final') {
+            $report = $this->computeReport($groupId, $periodType, $periodStart, $periodEnd, 'Sementara');
+
+            return ['ok' => true, 'report' => $report];
+        }
+
+        $snapshot = $this->freezeReport($groupId, $periodType, $periodStart, $periodEnd);
+
+        return ['ok' => true, 'report' => $snapshot['report']];
+    }
+
+    /**
+     * Hitung laporan secara langsung dari data sumber.
+     *
+     * @return array<string, mixed>
+     */
+    private function computeReport(
+        int $groupId,
+        string $periodType,
+        string $periodStart,
+        string $periodEnd,
+        string $statusLabel
+    ): array {
+        $timezone = $this->groupTimezone($groupId);
         $sessions = $this->closedSessions($groupId, $periodStart, $periodEnd);
 
         // BR-10: pembagi tiap peserta hanya sesi closed di mana ia adalah
-        // peserta pada tanggal sesi (BR-02). Peserta yang bergabung di tengah
-        // periode tidak dihitung untuk sesi sebelum ia bergabung, dan peserta
-        // yang keluar di tengah periode tetap tampil untuk sesi yang diikutinya.
-        $participants       = [];
-        $eligibleBySession  = [];
+        // peserta pada tanggal lokal sesi (BR-02). Peserta yang bergabung di
+        // tengah periode tidak dihitung untuk sesi sebelum ia bergabung, dan
+        // peserta yang keluar di tengah periode tetap tampil untuk sesi yang
+        // diikutinya.
+        $participants      = [];
+        $eligibleBySession = [];
 
         foreach ($sessions as $session) {
-            $sessionId = (int) $session['id'];
-            $eligible  = $this->attendance->eligibleParticipantIds($groupId, (string) $session['planned_date']);
+            $sessionId  = (int) $session['id'];
+            $sessionDate = $this->sessionLocalDate($session, $timezone);
+            $eligible   = $this->attendance->eligibleParticipantIds($groupId, $sessionDate);
             $eligibleBySession[$sessionId] = array_fill_keys($eligible, true);
 
             foreach ($eligible as $userId) {
@@ -139,24 +173,239 @@ final class AttendanceReportService
             ];
         }
 
-        $status = $this->periodStatus($groupId, $periodStart, $periodEnd);
-
         return [
-            'ok'     => true,
-            'report' => [
-                'group_id'      => $groupId,
-                'group_name'    => $this->groupName($groupId),
-                'period_type'   => $periodType,
-                'period_start'  => $periodStart,
-                'period_end'    => $periodEnd,
-                'status_label'  => $status,
-                'method'        => 'Hadir dibagi jumlah sesi closed yang tidak dibatalkan.',
-                'generated_at'  => TimeService::toStorage(TimeService::now()),
-                'sessions'      => count($sessions),
-                'session_rows'  => $this->sessionRows($sessions),
-                'rows'          => $rows,
-            ],
+            'group_id'      => $groupId,
+            'group_name'    => $this->groupName($groupId),
+            'period_type'   => $periodType,
+            'period_start'  => $periodStart,
+            'period_end'    => $periodEnd,
+            'status_label'  => $statusLabel,
+            'method'        => 'Hadir dibagi jumlah sesi closed yang tidak dibatalkan.',
+            'generated_at'  => TimeService::toStorage(TimeService::now()),
+            'sessions'      => count($sessions),
+            'session_rows'  => $this->sessionRows($sessions),
+            'rows'          => $rows,
         ];
+    }
+
+    /**
+     * BR-18: bekukan laporan Final. Idempoten selama data sumber sama; koreksi
+     * sesudah Final membuat versi baru berlabel "Final (dikoreksi)".
+     *
+     * @return array{version: int, report: array<string, mixed>, created: bool}
+     */
+    private function freezeReport(int $groupId, string $periodType, string $periodStart, string $periodEnd): array
+    {
+        $fresh = $this->computeReport($groupId, $periodType, $periodStart, $periodEnd, 'Final');
+        $hash  = $this->sourceHash($groupId, $periodStart, $periodEnd);
+
+        $latest = $this->db->table('report_snapshots')
+            ->where('group_id', $groupId)
+            ->where('user_id IS NULL', null, false)
+            ->where('period_type', $periodType)
+            ->where('period_start', $periodStart)
+            ->where('period_end', $periodEnd)
+            ->orderBy('version', 'DESC')
+            ->get()
+            ->getRowArray();
+
+        if ($latest !== null) {
+            $stored = json_decode((string) $latest['payload'], true);
+
+            if (is_array($stored) && ($stored['source_hash'] ?? null) === $hash && isset($stored['report']) && is_array($stored['report'])) {
+                $report = $stored['report'];
+                $report['snapshot_version'] = (int) $latest['version'];
+
+                return ['version' => (int) $latest['version'], 'report' => $report, 'created' => false];
+            }
+
+            $maxRow = $this->db->table('report_snapshots')
+                ->selectMax('version', 'max_version')
+                ->where('group_id', $groupId)
+                ->where('user_id IS NULL', null, false)
+                ->where('period_type', $periodType)
+                ->where('period_start', $periodStart)
+                ->where('period_end', $periodEnd)
+                ->get()
+                ->getRowArray();
+
+            $version = (int) ($maxRow['max_version'] ?? 0) + 1;
+            $fresh['status_label'] = 'Final (dikoreksi)';
+            $fresh['snapshot_version'] = $version;
+            $this->insertSnapshot($groupId, $periodType, $periodStart, $periodEnd, $version, $fresh, $hash);
+
+            return ['version' => $version, 'report' => $fresh, 'created' => true];
+        }
+
+        $version = 1;
+        $fresh['snapshot_version'] = $version;
+        $this->insertSnapshot($groupId, $periodType, $periodStart, $periodEnd, $version, $fresh, $hash);
+
+        return ['version' => $version, 'report' => $fresh, 'created' => true];
+    }
+
+    /**
+     * @param array<string, mixed> $report
+     */
+    private function insertSnapshot(
+        int $groupId,
+        string $periodType,
+        string $periodStart,
+        string $periodEnd,
+        int $version,
+        array $report,
+        string $sourceHash
+    ): void {
+        $stamp = TimeService::toStorage(TimeService::now());
+
+        $this->db->transBegin();
+
+        try {
+            $this->db->table('report_snapshots')->insert([
+                'group_id'     => $groupId,
+                'user_id'      => null,
+                'period_type'  => $periodType,
+                'period_start' => $periodStart,
+                'period_end'   => $periodEnd,
+                'version'      => $version,
+                'payload'      => json_encode(['report' => $report, 'source_hash' => $sourceHash], JSON_UNESCAPED_UNICODE),
+                'finalized_at' => $stamp,
+                'created_at'   => $stamp,
+                'updated_at'   => $stamp,
+            ]);
+
+            $this->audit->log(null, AuditLogger::REPORT_SNAPSHOT_CREATED, 'report_snapshot', (int) $this->db->insertID(), [
+                'period_type'  => $periodType,
+                'period_start' => $periodStart,
+                'version'      => $version,
+                'report'       => 'attendance',
+            ]);
+
+            $this->db->transCommit();
+        } catch (\Throwable $e) {
+            $this->db->transRollback();
+
+            throw $e;
+        }
+    }
+
+    /**
+     * Sidik data kehadiran yang boleh dikoreksi pembina (absensi, keterangan
+     * sesi, headcount). Keanggotaan dan zona waktu sengaja tidak masuk agar
+     * snapshot tidak dihitung ulang oleh perubahannya (BR-18).
+     */
+    private function sourceHash(int $groupId, string $periodStart, string $periodEnd): string
+    {
+        $sessions = $this->closedSessions($groupId, $periodStart, $periodEnd);
+        $sessionIds = array_map(static fn (array $s): int => (int) $s['id'], $sessions);
+
+        $sessionData = [];
+
+        foreach ($sessions as $session) {
+            $sessionData[] = [
+                'id'           => (int) $session['id'],
+                'title'        => $session['title'],
+                'speaker'      => $session['speaker'],
+                'notes'        => $session['notes'],
+                'headcount'    => $session['headcount'],
+                'start_at'     => $session['start_at'],
+                'planned_date' => $session['planned_date'],
+                'status'       => $session['status'],
+                'finalized_at' => $session['finalized_at'] ?? null,
+            ];
+        }
+
+        $attendances = [];
+
+        if ($sessionIds !== []) {
+            $rows = $this->db->table('mentoring_attendances')
+                ->select('id, session_id, user_id, status, is_late, reason')
+                ->whereIn('session_id', $sessionIds)
+                ->orderBy('id', 'ASC')
+                ->get()
+                ->getResultArray();
+
+            foreach ($rows as $row) {
+                $attendances[] = $row;
+            }
+        }
+
+        return hash('sha256', (string) json_encode([
+            'period_start' => $periodStart,
+            'period_end'   => $periodEnd,
+            'sessions'     => $sessionData,
+            'attendances'  => $attendances,
+        ], JSON_UNESCAPED_UNICODE));
+    }
+
+    /**
+     * Pembekuan laporan kehadiran (cron harian): semua periode Final yang
+     * belum memiliki snapshot dibekukan. Idempoten dan aman diulang.
+     *
+     * @return array{periods: int, snapshots: int}
+     */
+    public function freezeDue(): array
+    {
+        $periods   = 0;
+        $snapshots = 0;
+
+        $groups = $this->db->table('groups')->select('id')->orderBy('id', 'ASC')->get()->getResultArray();
+
+        foreach ($groups as $groupRow) {
+            $groupId = (int) $groupRow['id'];
+            $cycleRows = $this->db->table('cycles')
+                ->select('start_date, end_date')
+                ->where('group_id', $groupId)
+                ->orderBy('start_date', 'ASC')
+                ->get()
+                ->getResultArray();
+
+            $candidates = [];
+
+            foreach ($cycleRows as $cycle) {
+                $start = (string) $cycle['start_date'];
+                $end   = (string) $cycle['end_date'];
+
+                $candidates['cycle|' . $start . '|' . $end] = ['cycle', $start, $end];
+
+                $monthCursor = substr($start, 0, 7) . '-01';
+                $monthLast   = substr($end, 0, 7) . '-01';
+
+                while ($monthCursor <= $monthLast) {
+                    $monthEnd = (new \DateTimeImmutable($monthCursor))->format('Y-m-t');
+                    $candidates['monthly|' . $monthCursor] = ['monthly', $monthCursor, $monthEnd];
+
+                    $monthCursor = (new \DateTimeImmutable($monthCursor))
+                        ->modify('first day of next month')
+                        ->format('Y-m-d');
+                }
+
+                $year     = substr($start, 0, 4);
+                $lastYear = substr($end, 0, 4);
+
+                while ($year <= $lastYear) {
+                    $candidates['yearly|' . $year] = ['yearly', $year . '-01-01', $year . '-12-31'];
+                    $year = (string) ((int) $year + 1);
+                }
+            }
+
+            foreach ($candidates as $candidate) {
+                [$periodType, $start, $end] = $candidate;
+
+                if ($this->periodStatus($groupId, $start, $end) !== 'Final') {
+                    continue;
+                }
+
+                $periods++;
+                $snapshot = $this->freezeReport($groupId, $periodType, $start, $end);
+
+                if ($snapshot['created']) {
+                    $snapshots++;
+                }
+            }
+        }
+
+        return ['periods' => $periods, 'snapshots' => $snapshots];
     }
 
     /**
@@ -218,7 +467,8 @@ final class AttendanceReportService
     }
 
     /**
-     * Sesi closed yang tidak dibatalkan dalam rentang tanggal lokal start_at.
+     * Sesi closed yang tidak dibatalkan dalam rentang tanggal lokal start_at
+     * (zona waktu sesi, fallback zona kelompok). BR-01/BR-11.
      *
      * @return list<array<string, mixed>>
      */
@@ -226,17 +476,43 @@ final class AttendanceReportService
     {
         $timezone = $this->groupTimezone($groupId);
 
-        // start_at disimpan UTC; batas hari lokal dikonversi ke UTC.
-        $fromUtc = $this->localDateBoundaryToUtc($from, $timezone, '00:00:00');
-        $toUtc   = $this->localDateBoundaryToUtc($to, $timezone, '23:59:59');
-
-        return $this->db->table('mentoring_sessions')
+        $rows = $this->db->table('mentoring_sessions')
             ->where('group_id', $groupId)
             ->where('status', 'closed')
-            ->where('start_at >=', $fromUtc)
-            ->where('start_at <=', $toUtc)
             ->get()
             ->getResultArray();
+
+        $filtered = [];
+
+        foreach ($rows as $row) {
+            $date = $this->sessionLocalDate($row, $timezone);
+
+            if ($date >= $from && $date <= $to) {
+                $filtered[] = $row;
+            }
+        }
+
+        usort($filtered, static fn (array $a, array $b): int => strcmp((string) $a['start_at'], (string) $b['start_at']));
+
+        return $filtered;
+    }
+
+    /**
+     * Tanggal lokal sesi berdasarkan start_at dan zona waktu yang tersimpan
+     * di sesi (fallback zona kelompok).
+     *
+     * @param array<string, mixed> $session
+     */
+    private function sessionLocalDate(array $session, string $fallbackTimezone): string
+    {
+        $sessionTz = (string) ($session['timezone'] ?? '');
+        $sessionTz = $sessionTz === '' ? $fallbackTimezone : $sessionTz;
+
+        if (! empty($session['start_at'])) {
+            return TimeService::localDate(TimeService::fromStorage((string) $session['start_at']), $sessionTz);
+        }
+
+        return (string) ($session['planned_date'] ?? '');
     }
 
     /**
@@ -294,7 +570,8 @@ final class AttendanceReportService
             return 'Sementara';
         }
 
-        $today = TimeService::today($this->groupTimezone($groupId));
+        $timezone = $this->groupTimezone($groupId);
+        $today    = TimeService::today($timezone);
 
         foreach ($cycles as $cycle) {
             if ((string) $cycle['end_date'] >= $today) {
@@ -302,16 +579,22 @@ final class AttendanceReportService
             }
         }
 
-        // Kehadiran: semua sesi pada periode itu harus sudah closed atau cancelled.
-        $open = $this->db->table('mentoring_sessions')
+        // Kehadiran: semua sesi pada periode itu harus sudah closed atau
+        // cancelled. Tanggal sesi memakai tanggal lokal start_at sehingga
+        // konsisten dengan penyaringan sesi laporan.
+        $scheduled = $this->db->table('mentoring_sessions')
+            ->select('start_at, planned_date, timezone')
             ->where('group_id', $groupId)
             ->where('status', 'scheduled')
-            ->where('planned_date >=', $periodStart)
-            ->where('planned_date <=', $periodEnd)
-            ->countAllResults();
+            ->get()
+            ->getResultArray();
 
-        if ($open > 0) {
-            return 'Sementara';
+        foreach ($scheduled as $session) {
+            $date = $this->sessionLocalDate($session, $timezone);
+
+            if ($date >= $periodStart && $date <= $periodEnd) {
+                return 'Sementara';
+            }
         }
 
         return 'Final';
@@ -322,13 +605,6 @@ final class AttendanceReportService
         $row = $this->db->table('groups')->select('timezone')->where('id', $groupId)->get()->getRowArray();
 
         return (string) ($row['timezone'] ?? config('Auth')->defaultTimezone);
-    }
-
-    private function localDateBoundaryToUtc(string $date, string $timezone, string $time): string
-    {
-        $moment = new \DateTimeImmutable($date . ' ' . $time, new \DateTimeZone($timezone));
-
-        return TimeService::toStorage($moment);
     }
 
     private function isDate(string $value): bool

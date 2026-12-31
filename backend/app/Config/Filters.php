@@ -32,6 +32,7 @@ class Filters extends BaseConfig
         'auth'              => \App\Filters\AuthFilter::class,
         'mustchangepassword' => \App\Filters\MustChangePasswordFilter::class,
         'role'              => \App\Filters\RoleFilter::class,
+        'privacyconsent'    => \App\Filters\PrivacyConsentFilter::class,
         'csrfapi'           => \App\Filters\CsrfApiFilter::class,
         'securityheaders'   => \App\Filters\SecurityHeadersFilter::class,
     ];

@@ -8,6 +8,7 @@
   --text-inverse: #FFFFFF;
   --accent-primary: #0071E3;
   --accent-link: #0066CC;
+  --danger-text: #B3261E;
   --radius-card: 18px;
   --radius-field: 12px;
   --radius-pill: 999px;
@@ -27,4 +28,5 @@
   --text-inverse: #FFFFFF;
   --accent-primary: #0A84FF;
   --accent-link: #64D2FF;
+  --danger-text: #FF9E9E;
 }

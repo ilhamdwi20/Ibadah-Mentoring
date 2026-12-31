@@ -86,7 +86,10 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
-  if (auth.user === null && !to.meta.public) {
+  // Pulihkan sesi juga pada rute publik agar bookmark/terakhir dibaca siap
+  // sebelum komponen dipasang (termasuk setelah hard reload). restore()
+  // bersifat single-flight dan hanya berjalan sekali per siklus aplikasi.
+  if (auth.user === null) {
     await auth.restore()
   }
 

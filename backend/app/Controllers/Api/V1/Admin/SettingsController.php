@@ -127,6 +127,33 @@ class SettingsController extends BaseApiController
                 continue;
             }
 
+            // BR-18: perubahan tidak boleh mengubah periode/siklus yang sudah
+            // berjalan, dan tanggal berlaku tidak boleh mundur ke masa lalu.
+            $today = TimeService::today(config('Auth')->defaultTimezone);
+
+            if ($effectiveFrom < $today) {
+                $errors['settings.' . $index . '.effective_from'] = ['Tanggal berlaku tidak boleh di masa lalu.'];
+
+                continue;
+            }
+
+            $insideRunningCycle = db_connect()->table('cycles')
+                ->where('start_date <=', $effectiveFrom)
+                ->where('end_date >=', $effectiveFrom)
+                ->countAllResults() > 0;
+
+            if ($insideRunningCycle) {
+                $errors['settings.' . $index . '.effective_from'] = ['Tanggal berlaku berada di dalam siklus yang sedang berjalan; pilih tanggal setelah siklus berakhir.'];
+
+                continue;
+            }
+
+            if (! is_string($value) && ! is_int($value)) {
+                $errors['settings.' . $index . '.value'] = ['Nilai pengaturan harus berupa teks atau bilangan bulat.'];
+
+                continue;
+            }
+
             if ($key === 'hijri_offset' && ! in_array((string) $value, ['-1', '0', '1'], true)) {
                 $errors['settings.' . $index . '.value'] = ['hijri_offset harus -1, 0, atau 1.'];
 
@@ -140,15 +167,21 @@ class SettingsController extends BaseApiController
                 continue;
             }
 
-            if ($key === 'mushaf_total_pages' && ((int) $value < 1 || (int) $value > 2000)) {
-                $errors['settings.' . $index . '.value'] = ['mushaf_total_pages harus 1-2000.'];
+            if ($key === 'mushaf_total_pages') {
+                $rawPages = is_int($value) ? (string) $value : trim($value);
 
-                continue;
+                if (preg_match('/^[1-9]\d*$/', $rawPages) !== 1 || (int) $rawPages > 2000) {
+                    $errors['settings.' . $index . '.value'] = ['mushaf_total_pages harus bilangan bulat 1-2000.'];
+
+                    continue;
+                }
+
+                $value = (string) (int) $rawPages;
             }
 
             $clean[] = [
                 'key'            => $key,
-                'value'          => $value === null ? null : (string) $value,
+                'value'          => (string) $value,
                 'effective_from' => $effectiveFrom,
             ];
         }

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import IbadahSettings from '@/components/IbadahSettings.vue'
-import type { MatsuratSession } from '@/lib/yaumiyah'
+import { normalizePages, type MatsuratSession } from '@/lib/yaumiyah'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
 import { usePrefsStore } from '@/stores/prefs'
@@ -43,7 +43,13 @@ const loading = ref(true)
 const error = ref<string | null>(null)
 
 const tilawahOpen = ref(false)
-const tilawahPages = ref(1)
+const tilawahPages = ref<number | string>(1)
+const tilawahPagesError = computed(() =>
+  normalizePages(tilawahPages.value) === null
+    ? 'Jumlah halaman harus bilangan bulat 1–999.'
+    : null,
+)
+const tilawahPageCount = computed(() => normalizePages(tilawahPages.value) ?? 1)
 
 const offline = computed(
   () =>
@@ -109,6 +115,12 @@ function retry(): void {
 onMounted(async () => {
   void content.refresh()
   await load()
+
+  // Tab matsurat bisa langsung aktif saat mount (tautan ?tab=matsurat atau
+  // navigasi SPA setelah login); watcher tab tidak berjalan untuk nilai awal.
+  if (tab.value === 'matsurat' && auth.isAuthenticated && !shortcut.loaded) {
+    void shortcut.load(session.value)
+  }
 })
 
 watch(
@@ -155,6 +167,8 @@ async function onRecordMatsurat(): Promise<void> {
 }
 
 async function onRecordTilawah(): Promise<void> {
+  if (tilawahPagesError.value) return
+
   const result = await shortcut.recordTilawah(tilawahPages.value, session.value)
 
   if (result.ok) {
@@ -163,16 +177,16 @@ async function onRecordTilawah(): Promise<void> {
 }
 
 function openTilawah(): void {
-  tilawahPages.value = Math.max(1, tilawahPages.value)
+  if (tilawahPagesError.value) tilawahPages.value = 1
   tilawahOpen.value = true
 }
 
 function decrementPages(): void {
-  tilawahPages.value = Math.max(1, tilawahPages.value - 1)
+  tilawahPages.value = Math.max(1, tilawahPageCount.value - 1)
 }
 
 function incrementPages(): void {
-  tilawahPages.value = Math.min(999, tilawahPages.value + 1)
+  tilawahPages.value = Math.min(999, tilawahPageCount.value + 1)
 }
 </script>
 
@@ -382,7 +396,7 @@ function incrementPages(): void {
               type="button"
               aria-label="Kurangi halaman"
               data-testid="tilawah-dec"
-              :disabled="tilawahPages <= 1"
+              :disabled="tilawahPageCount <= 1"
               @click="decrementPages"
             >
               −
@@ -393,8 +407,10 @@ function incrementPages(): void {
               type="number"
               min="1"
               max="999"
+              step="1"
               inputmode="numeric"
               aria-label="Jumlah halaman tilawah"
+              :aria-invalid="tilawahPagesError ? 'true' : undefined"
               data-testid="tilawah-pages"
             />
             <button
@@ -407,12 +423,20 @@ function incrementPages(): void {
               +
             </button>
           </div>
+          <p
+            v-if="tilawahPagesError"
+            class="notice notice--error"
+            role="alert"
+            data-testid="tilawah-error"
+          >
+            {{ tilawahPagesError }}
+          </p>
           <div class="row">
             <button
               class="btn"
               type="button"
               data-testid="record-tilawah"
-              :disabled="shortcut.submittingTilawah"
+              :disabled="shortcut.submittingTilawah || Boolean(tilawahPagesError)"
               @click="onRecordTilawah"
             >
               {{ shortcut.submittingTilawah ? 'Menyimpan…' : 'Catat tilawah' }}

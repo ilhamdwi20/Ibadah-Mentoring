@@ -14,16 +14,28 @@ export function componentLabel(component: MatsuratComponent): string {
 }
 
 /**
- * Jumlah halaman tilawah tidak pernah negatif atau pecahan.
- * Nilai kosong/tidak sah menjadi 1 halaman; batas atas 999 (server tetap
- * memeriksa batas mushaf harian).
+ * Jumlah halaman tilawah harus bilangan bulat 1–999.
+ * Nilai kosong, nol, negatif, pecahan, atau di luar batas ditolak (null) agar
+ * pengguna mendapat pesan validasi, bukan dikoreksi diam-diam menjadi 1/999.
  */
-export function normalizePages(raw: unknown): number {
-  const parsed = typeof raw === 'number' ? raw : Number.parseInt(String(raw ?? ''), 10)
+export function normalizePages(raw: unknown): number | null {
+  let parsed: number
 
-  if (!Number.isFinite(parsed)) return 1
+  if (typeof raw === 'number') {
+    parsed = raw
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim()
 
-  return Math.max(1, Math.min(999, Math.trunc(parsed)))
+    if (!/^\d+$/.test(trimmed)) return null
+
+    parsed = Number(trimmed)
+  } else {
+    return null
+  }
+
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > 999) return null
+
+  return parsed
 }
 
 /** Kunci idempotensi unik per upaya pencatatan (1-64 karakter yang diizinkan). */

@@ -105,11 +105,11 @@ cron (Panduan: sekali sehari sesudah tengah malam, atau minimal tiap jam):
 php spark ihm:freeze-reports
 ```
 
-Perintah ini membekukan semua periode yaumiyah yang sudah memenuhi syarat
-Final (siklus, bulanan, tahunan) untuk seluruh kelompok. Idempoten: data
-sumber yang sama tidak membuat snapshot baru; koreksi data sesudah Final
-membuat versi baru berlabel "Final (dikoreksi)". Laporan pembina juga
-membekukan snapshot secara malas saat pertama kali dibaca.
+Perintah ini membekukan semua periode yaumiyah dan kehadiran yang sudah
+memenuhi syarat Final (siklus, bulanan, tahunan) untuk seluruh kelompok.
+Idempoten: data sumber yang sama tidak membuat snapshot baru; koreksi data
+sesudah Final membuat versi baru berlabel "Final (dikoreksi)". Laporan pembina
+juga membekukan snapshot secara malas saat pertama kali dibaca.
 
 Catatan Fase 3: endpoint yaumiyah mencakup `GET/PUT /api/v1/yaumiyah/targets`,
 `GET /api/v1/yaumiyah/logs`, `PATCH /api/v1/yaumiyah/logs/{date}`,
@@ -159,7 +159,19 @@ Endpoint publik Fase 4: `GET /api/v1/cities`,
 dan `GET /api/v1/meta/version`. Endpoint login:
 `PUT /api/v1/me/prayer-preference`, `GET/POST /api/v1/bookmarks`,
 `PUT /api/v1/bookmarks/last-read`, dan `DELETE /api/v1/bookmarks/{id}`.
-Kontrak rinci ada di `docs/api-openapi.yaml` (`1.5.0-fase4`).
+Kontrak rinci ada di `docs/api-openapi.yaml` (`1.6.0-fase4-fixes`).
+
+Perbaikan audit Fase 1-4 (`1.6.0-fase4-fixes`): endpoint pengelolaan akun
+lengkap `PATCH /api/v1/admin/users/{id}`, `POST /api/v1/admin/users/import`,
+`POST /api/v1/admin/users/{id}/reactivate`,
+`POST /api/v1/admin/users/{id}/memberships`,
+`POST /api/v1/admin/users/{id}/memberships/close`, dan
+`POST /api/v1/admin/privacy-notices` (super admin). Penulisan data peserta
+dengan persetujuan privasi basi ditolak 403 `PRIVACY_CONSENT_REQUIRED` sampai
+persetujuan ulang diberikan. Menarik persetujuan privasi menutup keanggotaan,
+menonaktifkan akun, dan mencabut token; pembina harus mengaktifkan kembali
+akun sebelum peserta dapat menyetujui ulang. Laporan Final dibekukan sebagai
+snapshot dan koreksi diberi label "Final (dikoreksi)".
 
 Frontend menyediakan layar `/ibadah` (jadwal sholat, countdown, adzan saat
 aplikasi terbuka, Hijriah, pengingat puasa), `/ibadah/quran` (per surah dan per

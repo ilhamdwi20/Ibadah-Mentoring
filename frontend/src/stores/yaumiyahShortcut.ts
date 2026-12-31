@@ -75,6 +75,7 @@ export const useYaumiyahShortcutStore = defineStore('yaumiyahShortcut', () => {
   const error = ref<string | null>(null)
 
   let loadGeneration = 0
+  let refreshGeneration = 0
   let matsuratTask: Promise<ShortcutResult> | null = null
   let tilawahTask: Promise<ShortcutResult> | null = null
   let pendingTilawah: PendingTilawah | null = null
@@ -120,13 +121,28 @@ export const useYaumiyahShortcutStore = defineStore('yaumiyahShortcut', () => {
   async function refreshLog(): Promise<void> {
     if (!isParticipant()) return
 
+    const generation = loadGeneration
+    const refreshId = ++refreshGeneration
+    const actorId = auth.user?.id
+    const isCurrent = (): boolean =>
+      isParticipant() &&
+      auth.user?.id === actorId &&
+      generation === loadGeneration &&
+      refreshId === refreshGeneration
+
     try {
       const statsResponse = await api.get<YaumiyahStatsPayload>('/yaumiyah/stats')
+
+      if (!isCurrent()) return
+
       const asOf = statsResponse.data?.as_of
 
       if (!asOf) return
 
       const logsResponse = await api.get<YaumiyahLogItem[]>('/yaumiyah/logs', { date: asOf })
+
+      if (!isCurrent()) return
+
       const items = Array.isArray(logsResponse.data) ? logsResponse.data : []
       const item = items.find((entry) => entry.log_date === asOf) ?? items[0] ?? null
 
@@ -142,6 +158,7 @@ export const useYaumiyahShortcutStore = defineStore('yaumiyahShortcut', () => {
   async function load(session: MatsuratSession): Promise<void> {
     void session
     loadGeneration += 1
+    refreshGeneration += 1
     const generation = loadGeneration
 
     loaded.value = false
@@ -271,6 +288,12 @@ export const useYaumiyahShortcutStore = defineStore('yaumiyahShortcut', () => {
             return { ok: false, hidden: true, message: error.value }
           }
 
+          if (caught.code === 'PRIVACY_CONSENT_REQUIRED') {
+            // Pemberitahuan material baru: segarkan status persetujuan agar
+            // layar privasi menawarkan persetujuan ulang.
+            void auth.fetchMe().catch(() => undefined)
+          }
+
           error.value = caught.message
 
           return { ok: false, message: error.value }
@@ -305,6 +328,14 @@ export const useYaumiyahShortcutStore = defineStore('yaumiyahShortcut', () => {
     if (tilawahTask) return tilawahTask
 
     const pages = normalizePages(pagesRaw)
+
+    if (pages === null) {
+      const validationMessage = 'Jumlah halaman tilawah harus bilangan bulat 1–999.'
+      error.value = validationMessage
+      message.value = null
+
+      return Promise.resolve({ ok: false, message: validationMessage })
+    }
 
     tilawahTask = (async (): Promise<ShortcutResult> => {
       const item = log.value
@@ -367,6 +398,10 @@ export const useYaumiyahShortcutStore = defineStore('yaumiyahShortcut', () => {
             pendingTilawah = null
           }
 
+          if (caught.code === 'PRIVACY_CONSENT_REQUIRED') {
+            void auth.fetchMe().catch(() => undefined)
+          }
+
           error.value = caught.message
 
           return { ok: false, message: error.value }
@@ -387,6 +422,7 @@ export const useYaumiyahShortcutStore = defineStore('yaumiyahShortcut', () => {
 
   function reset(): void {
     loadGeneration += 1
+    refreshGeneration += 1
     loaded.value = false
     loading.value = false
     available.value = false

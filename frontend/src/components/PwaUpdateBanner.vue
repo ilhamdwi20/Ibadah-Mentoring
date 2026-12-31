@@ -42,7 +42,7 @@ async function update(): Promise<void> {
 }
 
 .pwa__btn {
-  min-height: 36px;
+  min-height: var(--touch-target);
   padding: 0 0.875rem;
 }
 </style>

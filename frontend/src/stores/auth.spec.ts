@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
-import { useAuthStore, describeError } from './auth'
+import { useAuthStore, describeError, LOGOUT_PENDING_KEY } from './auth'
 import { ApiError } from '@/api/client'
 
 vi.mock('@/api/client', async () => {
@@ -47,6 +47,7 @@ describe('auth store', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    localStorage.clear()
   })
 
   it('starts unauthenticated', () => {
@@ -163,6 +164,92 @@ describe('auth store', () => {
     localStorage.removeItem('data-aplikasi-lain')
   })
 
+  it('does not restore the old session after a failed offline logout (FR-AUTH-02)', async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: { user: makeUser(), token: null } })
+    mockedApi.get.mockResolvedValueOnce({
+      data: {
+        user: makeUser(),
+        consents: { privacy: true, halangan: false, exact_percentage: false },
+        privacy_notice_version: '1.0',
+      },
+    })
+
+    const auth = useAuthStore()
+    await auth.login('budi', 'password123')
+
+    mockedApi.post.mockRejectedValueOnce(new Error('network'))
+    await auth.logout()
+
+    expect(localStorage.getItem(LOGOUT_PENDING_KEY)).toBe('1')
+
+    // Simulasikan aplikasi dibuka ulang saat online: logout tertunda
+    // diselesaikan lebih dulu dan /me tidak dipanggil.
+    setActivePinia(createPinia())
+    mockedApi.get.mockClear()
+    mockedApi.post.mockClear()
+    mockedApi.post.mockResolvedValueOnce({ data: { logged_out: true } })
+
+    const fresh = useAuthStore()
+    await fresh.restore()
+
+    expect(mockedApi.post).toHaveBeenCalledWith('/auth/logout')
+    expect(mockedApi.get).not.toHaveBeenCalled()
+    expect(fresh.isAuthenticated).toBe(false)
+    expect(localStorage.getItem(LOGOUT_PENDING_KEY)).toBeNull()
+  })
+
+  it('stays signed out while a pending logout still cannot reach the server', async () => {
+    localStorage.setItem(LOGOUT_PENDING_KEY, '1')
+    mockedApi.post.mockRejectedValueOnce(new Error('offline'))
+    const auth = useAuthStore()
+
+    await auth.restore()
+
+    expect(mockedApi.post).toHaveBeenCalledWith('/auth/logout')
+    expect(mockedApi.get).not.toHaveBeenCalled()
+    expect(auth.isAuthenticated).toBe(false)
+    expect(localStorage.getItem(LOGOUT_PENDING_KEY)).toBe('1')
+  })
+
+  it('clears the pending logout flag after a successful login', async () => {
+    localStorage.setItem(LOGOUT_PENDING_KEY, '1')
+    mockedApi.post.mockResolvedValueOnce({ data: { user: makeUser(), token: null } })
+    mockedApi.get.mockResolvedValueOnce({
+      data: {
+        user: makeUser(),
+        consents: { privacy: true, halangan: false, exact_percentage: false },
+        privacy_notice_version: '1.0',
+      },
+    })
+
+    const auth = useAuthStore()
+    await auth.login('budi', 'password123')
+
+    expect(auth.isAuthenticated).toBe(true)
+    expect(localStorage.getItem(LOGOUT_PENDING_KEY)).toBeNull()
+  })
+
+  it('clears local state and data when the server rejects the session with 401', async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: { user: makeUser(), token: null } })
+    mockedApi.get.mockResolvedValueOnce({
+      data: {
+        user: makeUser(),
+        consents: { privacy: true, halangan: false, exact_percentage: false },
+        privacy_notice_version: '1.0',
+      },
+    })
+
+    const auth = useAuthStore()
+    await auth.login('budi', 'password123')
+    localStorage.setItem('ihm.prefs', '{}')
+
+    await auth.expireSession()
+
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.error).toContain('Sesi berakhir')
+    expect(localStorage.getItem('ihm.prefs')).toBeNull()
+  })
+
   it('ends the local session after a password change (tokens are revoked)', async () => {
     mockedApi.post.mockResolvedValueOnce({ data: { user: makeUser(), token: null } })
     mockedApi.get.mockResolvedValueOnce({
@@ -211,6 +298,30 @@ describe('auth store', () => {
 
     expect(ok).toBe(true)
     expect(auth.consents?.privacy).toBe(true)
+  })
+
+  it('ends the local session after revoking privacy consent (BR-20)', async () => {
+    mockedApi.post.mockResolvedValueOnce({ data: { user: makeUser(), token: null } })
+    mockedApi.get.mockResolvedValueOnce({
+      data: {
+        user: makeUser(),
+        consents: { privacy: true, halangan: false, exact_percentage: false },
+        privacy_notice_version: '1.0',
+      },
+    })
+
+    const auth = useAuthStore()
+    await auth.login('budi', 'password123')
+
+    mockedApi.delete.mockResolvedValueOnce({ data: { type: 'privacy', revoked: true } })
+
+    const ok = await auth.revokeConsent('privacy')
+
+    expect(ok).toBe(true)
+    expect(auth.isAuthenticated).toBe(false)
+    expect(auth.error).toContain('dinonaktifkan')
+    // Server mencabut semua token; /me tidak dipanggil lagi setelah revoke.
+    expect(mockedApi.get).toHaveBeenCalledTimes(1)
   })
 
   it('exposes admin flags from the role', async () => {

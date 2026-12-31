@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Ibadah Mentoring API
-  version: "1.5.0-fase4"
+  version: "1.6.0-fase4-fixes"
   description: |
     REST API untuk platform Ibadah Mentoring. Spesifikasi ini mencakup endpoint
     Fase 1 (Fondasi): autentikasi, persetujuan privasi, RBAC dan scoping kelompok,
@@ -18,6 +18,14 @@ info:
     preferensi kota pengguna. Dataset offline (`quran`, `quran_juz`, `dhikr`)
     dipublikasikan lewat `content_versions` dengan checksum dan referensi
     tashih (FR-CNT-01).
+
+    Perbaikan audit Fase 1-4 (`1.6.0-fase4-fixes`): melengkapi endpoint P0
+    `PATCH /admin/users/{id}`, impor peserta `.xlsx`, aktifkan kembali akun,
+    buka/tutup keanggotaan, terbitkan pemberitahuan privasi; penjaga super
+    admin terakhir dan larangan nonaktifkan diri sendiri; snapshot laporan
+    Final beserta koreksi berlabel "Final (dikoreksi)"; gerbang persetujuan
+    privasi basi (403 `PRIVACY_CONSENT_REQUIRED` pada penulisan data peserta);
+    impor XLSX menetralkan formula (SEC-07); validasi pengaturan berversi.
 
     Konvensi (PRD Bab 9):
       - Sukses: `{ "data": ..., "meta": ... }`
@@ -193,8 +201,14 @@ paths:
       summary: Berikan persetujuan (FR-PRV-01)
       description: |
         Pengguna memberi persetujuan untuk dirinya sendiri; admin tidak dapat
-        melakukannya untuk peserta (BR-14). Menyetujui `privacy` mengaktifkan
-        keanggotaan dengan `joined_date = max(planned_join_date, hari persetujuan)`.
+        melakukannya untuk peserta (BR-14). Menyetujui `privacy` untuk akun
+        dengan `pending_group_id` mengaktifkan keanggotaan dengan
+        `joined_date = max(planned_join_date, hari persetujuan)`. Persetujuan
+        untuk versi pemberitahuan material yang lebih baru menandai baris lama
+        dicabut (`revoked_at`) dan menjadi satu-satunya persetujuan aktif;
+        persetujuan ulang versi yang sama bersifat idempoten. Persetujuan
+        `halangan` dan `exact_percentage` hanya untuk akun perempuan; akun
+        laki-laki ditolak 422 `NOT_APPLICABLE` (BR-19).
       security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       requestBody:
         required: true
@@ -206,7 +220,19 @@ paths:
               properties:
                 type: { type: string, enum: [privacy, halangan, exact_percentage] }
       responses:
-        "200": { description: Persetujuan diberikan }
+        "200":
+          description: Persetujuan diberikan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      type: { type: string }
+                      granted: { type: boolean }
+                      privacy_notice_version: { type: [string, "null"] }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /me/consents/{type}:
@@ -214,12 +240,16 @@ paths:
       tags: [Me]
       summary: Tarik persetujuan (BR-20)
       description: |
-        Menarik `privacy` menutup keanggotaan dan menonaktifkan akun; pengaktifan
-        kembali memerlukan persetujuan baru. Menarik `halangan` mematikan fitur
-        halangan dan menghapus permanen seluruh periode halangan; periode belum
-        Final dihitung ulang, snapshot Final tetap (BR-20). Menarik
-        `exact_percentage` membuat pembina hanya melihat kategori untuk semua
-        periode.
+        Menarik `privacy` menutup keanggotaan, mengembalikan `pending_group_id`,
+        menonaktifkan akun, dan mencabut semua token aktif; pengaktifan kembali
+        oleh pembina menghapus persetujuan lama sehingga pengguna harus
+        menyetujui pemberitahuan lagi sebelum menjadi peserta (BR-20). Menarik
+        `halangan` mematikan fitur halangan dan menghapus permanen seluruh
+        periode halangan; periode belum Final dihitung ulang, snapshot Final
+        tetap (BR-20). Menarik `exact_percentage` membuat pembina hanya melihat
+        kategori untuk semua periode. Penulisan data peserta (mis. Yaumiyah)
+        dengan persetujuan privasi basi terhadap pemberitahuan material terbaru
+        ditolak 403 `PRIVACY_CONSENT_REQUIRED`; peserta perlu menyetujui ulang.
       security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       parameters:
         - name: type
@@ -241,13 +271,15 @@ paths:
           schema: { type: string, enum: [user, admin, super_admin] }
         - name: group_id
           in: query
-          schema: { type: integer }
+          description: Harus bilangan bulat positif; nilai lain dibalas 422 `VALIDATION_ERROR`.
+          schema: { type: integer, minimum: 1 }
         - $ref: "#/components/parameters/Page"
         - $ref: "#/components/parameters/PerPage"
       responses:
         "200": { description: Daftar akun }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
     post:
       tags: [Admin]
       summary: Buat akun peserta menunggu (FR-AUTH-01)
@@ -285,6 +317,58 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/users/import:
+    post:
+      tags: [Admin]
+      summary: Impor akun peserta dari XLSX (FR-AUTH-01)
+      description: |
+        Menerima multipart `file` atau JSON `{ "file_base64": "..." }`
+        (berkas `.xlsx` maksimal 2 MB; lembar pertama; kolom wajib `nama`,
+        `username`, `gender`/`jenis_kelamin`, `kelompok`; opsional
+        `planned_join_date`; maksimal 500 baris). Semua akun dibuat atomik;
+        bila ada galat tidak ada akun tersimpan dan `fields` memakai kunci
+        `rows.<n>.<field>`. Teks berawalan `= + - @ \t` dinetralkan dengan
+        kutip tunggal (SEC-07). Password sementara dikembalikan sekali.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                file_base64: { type: string, description: Isi berkas .xlsx dalam base64 }
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file: { type: string, format: binary }
+      responses:
+        "201":
+          description: Akun dibuat
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      count: { type: integer }
+                      created:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            row: { type: integer }
+                            user_id: { type: integer }
+                            username: { type: string }
+                            name: { type: string }
+                            group_id: { type: integer }
+                            temporary_password: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /admin/users/{id}:
     get:
       tags: [Admin]
@@ -296,6 +380,42 @@ paths:
         "200": { description: Detail akun }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Admin]
+      summary: Ubah data peserta dalam cakupan (FR-AUTH-01)
+      description: |
+        Hanya `name`, `gender`, `group_id`, dan `planned_join_date` yang
+        diterima (field lain 422; payload kosong 422). Hanya akun peserta
+        (`role: user`) dalam cakupan; akun di luar cakupan atau akun pengelola
+        dibalas 404/403. `group_id` untuk peserta yang sudah punya keanggotaan
+        aktif hanya boleh sama dengan kelompok aktifnya; pindah kelompok
+        memakai `POST /admin/users/{id}/memberships`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 150 }
+                gender: { type: string, enum: [L, P] }
+                group_id: { type: integer }
+                planned_join_date: { type: [string, "null"], format: date }
+      responses:
+        "200":
+          description: Data peserta diperbarui
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /admin/users/{id}/reset-password:
     post:
       tags: [Admin]
@@ -312,17 +432,145 @@ paths:
     post:
       tags: [Admin]
       summary: Nonaktifkan akun (FR-AUTH-08, BR-15)
+      description: |
+        Menutup keanggotaan aktif pada `max(D-1, tanggal sesi closed terakhir)`
+        dalam satu transaksi, mencabut token, dan mencatat audit. Menonaktifkan
+        diri sendiri ditolak 403 untuk semua peran; menonaktifkan super admin
+        aktif terakhir ditolak 409 `LAST_SUPER_ADMIN`. Admin biasa tidak dapat
+        menonaktifkan akun pengelola lain (403).
       security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/UserId"
       responses:
         "200": { description: Akun dinonaktifkan }
         "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`LAST_SUPER_ADMIN`: super admin aktif terakhir tidak dapat dinonaktifkan" }
+  /admin/users/{id}/reactivate:
+    post:
+      tags: [Admin]
+      summary: Aktifkan kembali akun nonaktif (FR-AUTH-08, BR-20)
+      description: |
+        Menghapus `deactivated_at`, memulihkan `pending_group_id` dari
+        keanggotaan terakhir atau `group_id` payload, dan mencabut persetujuan
+        privasi aktif sehingga pengguna harus menyetujui pemberitahuan lagi
+        untuk menjadi peserta kembali. Akun yang tidak nonaktif dibalas 409
+        `NOT_DEACTIVATED`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                group_id: { type: integer, description: Kelompok tujuan dalam cakupan aktor }
+      responses:
+        "200":
+          description: Akun diaktifkan kembali
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      reactivated: { type: boolean }
+                      user: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`NOT_DEACTIVATED`: akun tidak dalam keadaan nonaktif" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/users/{id}/memberships:
+    post:
+      tags: [Admin]
+      summary: Buka keanggotaan atau pindahkan kelompok (FR-AUTH-01, BR-15, BR-20)
+      description: |
+        Membuka keanggotaan baru (`group_id`, `joined_date`) untuk peserta
+        dalam cakupan yang sudah memiliki persetujuan privasi berlaku;
+        `joined_date` tidak boleh sebelum tanggal persetujuan dan tidak boleh
+        tumpang tindih dengan keanggotaan aktif (422 `MEMBERSHIP_OVERLAP`).
+        Bila peserta sudah punya keanggotaan aktif di kelompok lain, endpoint
+        ini berarti pindah kelompok dan hanya super admin yang boleh
+        melakukannya (admin lain 403 `FORBIDDEN`); keanggotaan lama ditutup
+        pada `joined_date - 1`. Kunci BR-15 yang sedang berlaku ditolak 422
+        `MEMBERSHIP_LOCKED`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [group_id, joined_date]
+              properties:
+                group_id: { type: integer }
+                joined_date: { type: string, format: date }
+      responses:
+        "201":
+          description: Keanggotaan dibuka
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Membership" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/users/{id}/memberships/close:
+    post:
+      tags: [Admin]
+      summary: Tutup keanggotaan peserta (BR-15)
+      description: |
+        Menutup keanggotaan aktif (opsional difilter `group_id` atau
+        `membership_id`) pada `left_date` (default mengikuti aturan
+        `max(kemarin, tanggal sesi closed terakhir)`). Bila `left_date` lebih
+        awal dari `joined_date`, baris keanggotaan dibatalkan dan
+        `pending_group_id` dipulihkan. Kunci BR-15 ditolak 422
+        `MEMBERSHIP_LOCKED`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                left_date: { type: string, format: date }
+                group_id: { type: integer }
+                membership_id: { type: integer }
+      responses:
+        "200":
+          description: Keanggotaan ditutup
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: "#/components/schemas/Membership" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /admin/users/{id}/role:
     put:
       tags: [Admin]
       summary: Ubah peran (super admin saja, FR-AUTH-08)
+      description: |
+        Hanya super admin; mengubah peran diri sendiri ditolak 403. Menurunkan
+        peran super admin aktif terakhir ditolak 409 `LAST_SUPER_ADMIN`. Token
+        aktif akun target dicabut setelah peran berubah.
       security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       parameters:
         - $ref: "#/components/parameters/UserId"
@@ -339,6 +587,8 @@ paths:
         "200": { description: Peran diubah }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { description: "`LAST_SUPER_ADMIN`: super admin aktif terakhir tidak dapat diturunkan" }
         "422": { $ref: "#/components/responses/ValidationError" }
   /admin/my-groups:
     get:
@@ -424,6 +674,46 @@ paths:
                   items: { type: integer }
       responses:
         "200": { description: Penugasan disimpan }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/privacy-notices:
+    post:
+      tags: [Admin]
+      summary: Terbitkan pemberitahuan privasi baru (super admin, FR-PRV-01)
+      description: |
+        Hanya super admin (admin biasa 403). Versi harus unik; versi yang sudah
+        ada ditolak 422 `VALIDATION_ERROR`. `is_material` default `true`;
+        pemberitahuan material baru membuat persetujuan privasi peserta basi
+        sehingga penulisan data peserta ditolak 403 `PRIVACY_CONSENT_REQUIRED`
+        sampai peserta menyetujui ulang. Audit `PRIVACY_NOTICE_PUBLISHED`.
+      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, body]
+              properties:
+                version: { type: string, maxLength: 50 }
+                body: { type: string }
+                is_material: { type: boolean, default: true }
+      responses:
+        "201":
+          description: Pemberitahuan diterbitkan
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      version: { type: string }
+                      body: { type: string }
+                      is_material: { type: boolean }
+                      published_at: { type: [string, "null"] }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
@@ -812,7 +1102,12 @@ paths:
             peserta (`sesi_closed`) hanya sesi closed yang tidak dibatalkan di mana
             ia adalah peserta pada tanggal sesi (BR-02, BR-10), sehingga peserta yang
             bergabung atau keluar di tengah periode tidak dihitung untuk sesi di luar
-            keanggotaannya. `status_label` Sementara atau Final.
+            keanggotaannya. `status_label` Sementara, Final, atau
+            "Final (dikoreksi)". Periode Final dibekukan sebagai snapshot
+            (`snapshot_version`) dan tidak dihitung ulang oleh perubahan
+            keanggotaan, pengaturan, atau data historis peserta nonaktif;
+            koreksi sesudah Final membuat versi snapshot baru berlabel
+            "Final (dikoreksi)" (BR-18).
             `session_rows[].headcount_label` berisi "Jumlah belum dikonfirmasi" bila
             headcount belum diisi. `period_start`/`period_end` wajib tanggal valid
             YYYY-MM-DD dengan `period_start <= period_end` (422 bila tidak).
@@ -1097,7 +1392,8 @@ paths:
         `null` mengosongkan. Tanggal H dan H-1 diterima, H-2 atau lebih lama 403
         `LOG_LOCKED`, masa depan 422 `FUTURE_DATE`. `row_version` basi 409
         `VERSION_CONFLICT` dengan `data` baris terbaru. Komponen yang dikecualikan
-        pada tanggal halangan ditolak 422 `HALANGAN_COMPONENT_EXCLUDED`.
+        pada tanggal halangan ditolak 422 `HALANGAN_COMPONENT_EXCLUDED`. Penulisan
+        dengan persetujuan privasi basi ditolak 403 `PRIVACY_CONSENT_REQUIRED`.
       security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       parameters:
         - name: date
@@ -1137,10 +1433,13 @@ paths:
       description: |
         `idempotency_key` unik per pengguna. Kiriman ulang dengan kunci dan isi
         sama mengembalikan entri pertama (200, `meta.replay=true`); kunci sama
-        dengan isi berbeda 409 `IDEMPOTENCY_CONFLICT`. `pages` 0 sampai
-        `mushaf_total_pages` per hari dan total harian tidak melebihi batas itu.
-        Mengikuti kunci H/H-1 seperti log; komponen tilawah pada tanggal halangan
-        ditolak bila dikecualikan pengaturan.
+        dengan isi berbeda, termasuk terhadap entri yang sudah dihapus lunak,
+        ditolak 409 `IDEMPOTENCY_CONFLICT`. `pages` 0 sampai
+        `mushaf_total_pages` per hari dan total harian tidak melebihi batas itu
+        (batas berlaku terkunci dalam satu transaksi; entri 0 halaman tidak
+        dihitung sebagai hari terisi). Mengikuti kunci H/H-1 seperti log;
+        komponen tilawah pada tanggal halangan ditolak bila dikecualikan
+        pengaturan.
       security: [{ bearerAuth: [] }, { cookieAuth: [] }]
       requestBody:
         required: true
@@ -2017,6 +2316,15 @@ components:
             - type: "null"
         created_at: { type: string }
         updated_at: { type: string }
+    Membership:
+      type: object
+      properties:
+        id: { type: integer }
+        user_id: { type: integer }
+        group_id: { type: integer }
+        joined_date: { type: [string, "null"], format: date }
+        left_date: { type: [string, "null"], format: date }
+        cancelled: { type: boolean }
     YaumiyahTargets:
       type: object
       properties:

@@ -23,12 +23,14 @@ final class AuditLogger
     public const PASSWORD_RESET      = 'password_reset';
     public const ROLE_CHANGED        = 'role_changed';
     public const USER_CREATED        = 'user_created';
+    public const USER_UPDATED        = 'user_updated';
     public const USER_DEACTIVATED    = 'user_deactivated';
     public const USER_REACTIVATED    = 'user_reactivated';
     public const CONSENT_GRANTED     = 'consent_granted';
     public const CONSENT_REVOKED     = 'consent_revoked';
     public const MEMBERSHIP_OPENED   = 'membership_opened';
     public const MEMBERSHIP_CLOSED   = 'membership_closed';
+    public const PRIVACY_NOTICE_PUBLISHED = 'privacy_notice_published';
     public const SETTING_CHANGED     = 'setting_changed';
     public const EXPORT_GENERATED    = 'export_generated';
 

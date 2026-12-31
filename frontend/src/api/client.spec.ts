@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ApiError, api, setBearerToken } from './client'
+import { ApiError, api, setBearerToken, setUnauthorizedHandler } from './client'
 
 /**
  * Klien REST: amplop sukses/gagal dan header anti-CSRF (SEC-04, PRD Bab 9).
@@ -14,6 +14,7 @@ describe('api client', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch
+    setUnauthorizedHandler(null)
     vi.restoreAllMocks()
   })
 
@@ -115,5 +116,87 @@ describe('api client', () => {
     const result = await api.post('/auth/logout')
 
     expect(result).toEqual({})
+  })
+
+  it('turns a non-JSON error page into an ApiError instead of SyntaxError', async () => {
+    globalThis.fetch = vi.fn(
+      async () => new Response('<html>Bad Gateway</html>', { status: 502 }),
+    ) as unknown as typeof fetch
+
+    await expect(api.get('/me')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 502,
+      code: 'HTTP_502',
+    })
+  })
+
+  it('refreshes the CSRF token once and retries a rejected write', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: 'CSRF_TOKEN_INVALID',
+            message: 'Token tidak valid.',
+          }),
+          { status: 403 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: { csrf_token: 'fresh-token' } }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: { ok: true } }), { status: 200 }))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const result = await api.post<{ ok: boolean }>('/me/consents', { type: 'privacy' })
+
+    expect(result.data.ok).toBe(true)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    const retryHeaders = (fetchMock.mock.calls[2] as [string, RequestInit])[1]
+      .headers as Record<string, string>
+    expect(retryHeaders['X-CSRF-TOKEN']).toBe('fresh-token')
+  })
+
+  it('bootstraps CSRF once for parallel writes when no cookie exists yet', async () => {
+    document.cookie = 'ihm_csrf=; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('/auth/csrf')) {
+        return new Response(JSON.stringify({ data: { csrf_token: 'shared-token' } }), {
+          status: 200,
+        })
+      }
+
+      return new Response(JSON.stringify({ data: {} }), { status: 200 })
+    })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    await Promise.all([api.post('/bookmarks', { surah: 1, ayah: 1 }), api.post('/bookmarks', { surah: 1, ayah: 2 })])
+
+    const csrfCalls = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/csrf'))
+    expect(csrfCalls).toHaveLength(1)
+
+    const writeCalls = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/bookmarks'))
+    expect(writeCalls).toHaveLength(2)
+    for (const call of writeCalls) {
+      const headers = (call as unknown as [string, RequestInit])[1].headers as Record<
+        string,
+        string
+      >
+      expect(headers['X-CSRF-TOKEN']).toBe('shared-token')
+    }
+  })
+
+  it('notifies the global 401 handler but not for a failed login attempt', async () => {
+    const handler = vi.fn()
+    setUnauthorizedHandler(handler)
+
+    mockFetch(401, { code: 'UNAUTHENTICATED', message: 'Sesi berakhir.' })
+    await expect(api.get('/me')).rejects.toBeInstanceOf(ApiError)
+    expect(handler).toHaveBeenCalledTimes(1)
+
+    handler.mockClear()
+    mockFetch(401, { code: 'INVALID_CREDENTIALS', message: 'Salah.' })
+    await expect(api.post('/auth/login', {})).rejects.toBeInstanceOf(ApiError)
+    expect(handler).not.toHaveBeenCalled()
   })
 })

@@ -102,6 +102,18 @@ onMounted(async () => {
   }
 })
 
+// Sesi dapat pulih setelah komponen dipasang (mis. restore selesai belakangan).
+watch(
+  () => auth.isAuthenticated,
+  (isAuthenticated) => {
+    if (isAuthenticated) {
+      void bookmarks.load()
+    } else {
+      bookmarks.reset()
+    }
+  },
+)
+
 // Dataset baru selesai diunduh di latar belakang -> segarkan daftar dari
 // salinan offline dan buang pesan galat jaringan sebelumnya.
 watch(
@@ -253,7 +265,14 @@ watch(
               {{ item.surah_name ?? 'Surah' }} {{ item.surah }}:{{ item.ayah }}
             </RouterLink>
             <span v-if="item.note" class="muted"> — {{ item.note }}</span>
-            <button class="chip" type="button" @click="bookmarks.remove(item.id)">Hapus</button>
+            <button
+              class="chip"
+              type="button"
+              :disabled="bookmarks.isRemoving(item.id)"
+              @click="bookmarks.remove(item.id)"
+            >
+              {{ bookmarks.isRemoving(item.id) ? 'Menghapus…' : 'Hapus' }}
+            </button>
           </li>
         </ul>
       </template>

@@ -217,8 +217,13 @@ final class AuthService
 
     public function clearFailures(string $username, string $ip): void
     {
-        $this->db->table('login_attempts')->where('username', self::normaliseUsername($username))->delete();
-        $this->db->table('login_attempts')->where('ip', $ip)->delete();
+        // Hanya kegagalan akun yang berhasil masuk yang dihapus. Menghapus
+        // seluruh baris berdasarkan IP akan mereset penghitung akun lain di
+        // balik NAT yang sama dan membuka jalan bagi penebakan password
+        // (FR-AUTH-02: batas 5 per akun dan 100 per IP dihitung terpisah).
+        $this->db->table('login_attempts')
+            ->where('username', self::normaliseUsername($username))
+            ->delete();
     }
 
     /**

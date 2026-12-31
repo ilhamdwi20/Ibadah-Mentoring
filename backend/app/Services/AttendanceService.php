@@ -623,10 +623,13 @@ final class AttendanceService
     {
         $rows = $this->db->table('group_memberships m')
             ->select('m.user_id')
+            // FR-AUTH-08 / BR-15: histori tetap ada. Peserta yang sudah
+            // dinonaktifkan tetap dihitung untuk tanggal ketika keanggotaannya
+            // masih berjalan (left_date menutup keanggotaan sesuai BR-15);
+            // pada tanggal sesudahnya ia tidak lagi eligible.
             ->join('users u', 'u.id = m.user_id')
             ->where('m.group_id', $groupId)
             ->where('u.role', 'user')
-            ->where('u.deactivated_at', null)
             ->where('m.joined_date <=', $date)
             ->groupStart()
                 ->where('m.left_date', null)
@@ -644,10 +647,35 @@ final class AttendanceService
      */
     private function flagSharedDevice(int $sessionId, string $deviceHash): void
     {
-        $settings = $this->db->table('app_settings')->where('key', 'enable_device_flag')->get()->getRowArray();
+        // FR-MNT-06 / BR-18: penanda perangkat mengikuti versi pengaturan yang
+        // berlaku pada tanggal sesi (effective_from terbaru yang tidak melewati
+        // tanggal sesi), bukan baris pertama yang dikembalikan database.
+        $session = $this->db->table('mentoring_sessions')
+            ->select('start_at, planned_date, timezone')
+            ->where('id', $sessionId)
+            ->get()
+            ->getRowArray();
+
+        $timezone = (string) ($session['timezone'] ?? config('Auth')->defaultTimezone);
+
+        if ($session === null) {
+            $date = TimeService::today($timezone);
+        } elseif (! empty($session['start_at'])) {
+            $date = TimeService::localDate(TimeService::fromStorage((string) $session['start_at']), $timezone);
+        } else {
+            $date = (string) ($session['planned_date'] ?? TimeService::today($timezone));
+        }
+
+        $setting = $this->db->table('app_settings')
+            ->where('key', 'enable_device_flag')
+            ->where('effective_from <=', $date)
+            ->orderBy('effective_from', 'DESC')
+            ->orderBy('id', 'DESC')
+            ->get()
+            ->getRowArray();
 
         // Bisa dimatikan lewat enable_device_flag (FR-MNT-06).
-        if ($settings !== null && (string) $settings['value'] === '0') {
+        if ($setting !== null && (string) $setting['value'] === '0') {
             return;
         }
 

@@ -82,10 +82,12 @@ class MeController extends BaseApiController
         }
 
         // BR-19: exact_percentage only applies to a female participant.
-        if ($type === 'exact_percentage' && $user['gender'] !== 'P') {
+        if (in_array($type, ['exact_percentage', 'halangan'], true) && $user['gender'] !== 'P') {
             return $this->fail(
                 'NOT_APPLICABLE',
-                'Persetujuan persentase tepat hanya berlaku untuk peserta perempuan.',
+                $type === 'halangan'
+                    ? 'Persetujuan halangan hanya berlaku untuk peserta perempuan.'
+                    : 'Persetujuan persentase tepat hanya berlaku untuk peserta perempuan.',
                 422
             );
         }
@@ -93,7 +95,13 @@ class MeController extends BaseApiController
         $result = (new ConsentService())->grant((int) $user['id'], $type);
 
         if (! $result['ok']) {
-            return $this->fail($result['error'] ?? 'VALIDATION_ERROR', 'Jenis persetujuan tidak dikenal.', $result['status'] ?? 422);
+            $message = match ($result['error'] ?? '') {
+                'NOT_APPLICABLE'       => 'Persetujuan ini tidak berlaku untuk akun Anda.',
+                'UNKNOWN_CONSENT_TYPE' => 'Jenis persetujuan tidak dikenal.',
+                default                => 'Jenis persetujuan tidak dikenal.',
+            };
+
+            return $this->fail($result['error'] ?? 'VALIDATION_ERROR', $message, $result['status'] ?? 422);
         }
 
         $consents = new ConsentService();
