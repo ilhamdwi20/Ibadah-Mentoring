@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
+import StateBlock from '@/components/StateBlock.vue'
 import { useAuthStore } from '@/stores/auth'
 import type { PrivacyNotice } from '@/types/api'
 
@@ -67,94 +68,102 @@ async function revoke(): Promise<void> {
 </script>
 
 <template>
-  <section class="privacy stack">
-    <div class="card stack">
+  <section class="privacy page">
+    <RouterLink class="back-pill" :to="{ name: 'akun' }">‹ Akun</RouterLink>
+
+    <div>
       <h1>Pemberitahuan privasi</h1>
-
-      <p v-if="loading" class="muted">Memuat…</p>
-
-      <template v-else-if="loadError">
-        <p class="privacy__error" role="alert">{{ loadError }}</p>
-        <div class="row">
-          <button class="chip" type="button" @click="loadNotice">Coba lagi</button>
-        </div>
-      </template>
-
-      <template v-else-if="notice && notice.body">
-        <p class="muted">Versi {{ notice.version }}</p>
-        <p class="privacy__body">{{ notice.body }}</p>
-      </template>
-
-      <p v-else class="muted">Pemberitahuan privasi belum diterbitkan.</p>
-
-      <p v-if="auth.error" class="privacy__error" role="alert">{{ auth.error }}</p>
+      <p class="page-head__sub">Baca, setujui, atau tarik persetujuan Anda.</p>
     </div>
 
-    <div v-if="notice && notice.body" class="card stack">
-      <h2>Persetujuan</h2>
+    <StateBlock v-if="loading" state="loading" :skeleton-rows="3" title="Memuat pemberitahuan privasi" />
 
-      <p v-if="auth.consents?.privacy" class="muted">
-        Anda sudah menyetujui pemberitahuan privasi ini.
-      </p>
-      <p v-else class="muted">
-        Menyetujui pemberitahuan ini menjadikan akun Anda peserta aktif pada kelompok
-        yang ditunjuk pembina. Bila pemberitahuan berubah secara material, persetujuan
-        ulang diperlukan sebelum data baru diisi.
-      </p>
+    <StateBlock
+      v-else-if="loadError"
+      state="error"
+      :message="loadError"
+      action-label="Coba lagi"
+      @action="loadNotice"
+    />
 
-      <div class="privacy__actions">
-        <button
-          v-if="!auth.consents?.privacy"
-          class="btn"
-          type="button"
-          :disabled="busy"
-          @click="grant"
-        >
-          {{ busy ? 'Menyimpan…' : 'Saya menyetujui' }}
-        </button>
-
-        <template v-else-if="!confirmingRevoke">
-          <button
-            class="btn btn--secondary"
-            type="button"
-            :disabled="busy"
-            @click="confirmingRevoke = true"
-          >
-            Tarik persetujuan
-          </button>
-        </template>
-
-        <template v-else>
-          <button
-            class="btn"
-            type="button"
-            :disabled="busy"
-            @click="revoke"
-          >
-            {{ busy ? 'Memproses…' : 'Ya, tarik persetujuan' }}
-          </button>
-          <button
-            class="btn btn--secondary"
-            type="button"
-            :disabled="busy"
-            @click="confirmingRevoke = false"
-          >
-            Batal
-          </button>
-        </template>
+    <template v-else-if="notice && notice.body">
+      <div class="card stack--tight">
+        <div class="row row--between row--nowrap">
+          <p class="card__title">Versi {{ notice.version }}</p>
+          <span class="chip chip--accent">Berlaku</span>
+        </div>
+        <p class="privacy__body">{{ notice.body }}</p>
       </div>
 
-      <p v-if="confirmingRevoke" class="privacy__error" role="alert">
-        Konfirmasi: menarik persetujuan akan menutup keanggotaan, menonaktifkan akun
-        Anda, dan mengakhiri sesi ini.
-      </p>
+      <div class="card stack--tight">
+        <p class="card__title">Persetujuan</p>
 
-      <p class="muted privacy__warning">
-        Menarik persetujuan privasi menutup keanggotaan dan menonaktifkan akun. Pembina
-        perlu mengaktifkan kembali akun Anda; setelah itu Anda diminta menyetujui
-        pemberitahuan ini lagi sebelum menjadi peserta aktif.
-      </p>
-    </div>
+        <p v-if="auth.consents?.privacy" class="tiny">
+          Anda sudah menyetujui pemberitahuan privasi ini.
+        </p>
+        <p v-else class="tiny">
+          Menyetujui pemberitahuan ini menjadikan akun Anda peserta aktif pada kelompok
+          yang ditunjuk pembina. Bila pemberitahuan berubah secara material, persetujuan
+          ulang diperlukan sebelum data baru diisi.
+        </p>
+
+        <p v-if="auth.error" class="notice notice--error" role="alert">{{ auth.error }}</p>
+
+        <div class="privacy__actions">
+          <button
+            v-if="!auth.consents?.privacy"
+            class="btn btn--block"
+            type="button"
+            :disabled="busy"
+            @click="grant"
+          >
+            {{ busy ? 'Menyimpan…' : 'Saya menyetujui' }}
+          </button>
+
+          <template v-else-if="!confirmingRevoke">
+            <button
+              class="btn btn--secondary btn--block"
+              type="button"
+              :disabled="busy"
+              @click="confirmingRevoke = true"
+            >
+              Tarik persetujuan
+            </button>
+          </template>
+
+          <template v-else>
+            <button class="btn btn--block" type="button" :disabled="busy" @click="revoke">
+              {{ busy ? 'Memproses…' : 'Ya, tarik persetujuan' }}
+            </button>
+            <button
+              class="btn btn--secondary btn--block"
+              type="button"
+              :disabled="busy"
+              @click="confirmingRevoke = false"
+            >
+              Batal
+            </button>
+          </template>
+        </div>
+
+        <p v-if="confirmingRevoke" class="notice notice--error" role="alert">
+          Konfirmasi: menarik persetujuan akan menutup keanggotaan, menonaktifkan akun
+          Anda, dan mengakhiri sesi ini.
+        </p>
+
+        <p class="notice notice--warning privacy__warning">
+          Menarik persetujuan privasi menutup keanggotaan dan menonaktifkan akun. Pembina
+          perlu mengaktifkan kembali akun Anda; setelah itu Anda diminta menyetujui
+          pemberitahuan ini lagi sebelum menjadi peserta aktif.
+        </p>
+      </div>
+    </template>
+
+    <StateBlock
+      v-else
+      state="empty"
+      message="Pemberitahuan privasi belum diterbitkan."
+    />
   </section>
 </template>
 
@@ -162,22 +171,18 @@ async function revoke(): Promise<void> {
 .privacy__body {
   white-space: pre-wrap;
   margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text-body);
+  line-height: 1.6;
 }
 
 .privacy__actions {
   display: flex;
-  gap: 0.75rem;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.5rem;
 }
 
 .privacy__warning {
-  font-size: 0.8125rem;
-  margin: 0;
-}
-
-.privacy__error {
-  margin: 0;
-  color: var(--danger-text);
-  font-size: 0.875rem;
+  font-size: var(--font-size-tiny);
 }
 </style>

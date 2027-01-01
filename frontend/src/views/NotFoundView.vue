@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import StateBlock from '@/components/StateBlock.vue'
 </script>
 
 <template>
-  <section class="notfound card stack">
-    <h1>Halaman tidak ditemukan</h1>
-    <p class="muted">Alamat yang Anda buka tidak tersedia.</p>
-    <RouterLink class="btn" to="/">Kembali ke beranda</RouterLink>
+  <section class="page notfound">
+    <StateBlock
+      state="empty"
+      title="Halaman tidak ditemukan"
+      message="Alamat yang Anda buka tidak tersedia atau sudah dipindahkan."
+    />
+    <RouterLink class="btn btn--block" to="/">Kembali ke beranda</RouterLink>
   </section>
 </template>
 
@@ -14,6 +18,6 @@ import { RouterLink } from 'vue-router'
 .notfound {
   max-width: 28rem;
   margin: 0 auto;
-  text-align: center;
+  padding-top: 2.5rem;
 }
 </style>

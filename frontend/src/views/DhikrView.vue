@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import IbadahSettings from '@/components/IbadahSettings.vue'
+import StateBlock from '@/components/StateBlock.vue'
 import { normalizePages, type MatsuratSession } from '@/lib/yaumiyah'
 import { useAuthStore } from '@/stores/auth'
 import { useContentStore } from '@/stores/content'
@@ -10,12 +11,16 @@ import { useYaumiyahShortcutStore } from '@/stores/yaumiyahShortcut'
 import type { DhikrItem, DhikrType } from '@/types/ibadah'
 
 /**
- * Doa, Al-Ma'tsurat, dan tasbih digital (FR-QRN-03, 04, 05, 07, 08).
+ * P6 Dzikir dan tasbih (FR-QRN-03, 04, 05, 07, 08).
  *
- * Seluruh konten tersedia dari salinan IndexedDB saat offline. Tasbih
- * menyimpan hitungan di perangkat (bertahan saat pindah layar). Pintasan
- * "Catat ke Yaumiyah" hanya tampil untuk peserta dan disembunyikan pada
- * tanggal halangan (BR-04).
+ * - Kartu "Al-Ma'tsurat" dengan 4 tombol cepat (Sughro/Kubro × pagi/petang);
+ *   tombol membuka bacaan di layar P12.
+ * - Kartu "Do'a harian" menuju P13.
+ * - Kartu tasbih hijau gelap: cincin besar 132px, hitungan 52/700,
+ *   chip "Target 33", tombol Ganti dzikir & Reset.
+ * - Seluruh konten tersedia dari salinan IndexedDB saat offline.
+ * - Pintasan "Catat ke Yaumiyah" hanya tampil untuk peserta dan disembunyikan
+ *   pada tanggal halangan (BR-04).
  */
 const route = useRoute()
 const auth = useAuthStore()
@@ -84,6 +89,13 @@ const emptyMessage = computed(() => {
 const canShortcut = computed(() => tab.value === 'matsurat' && shortcut.canShow(session.value))
 
 const sessionLabel = computed(() => (session.value === 'pagi' ? 'pagi' : 'petang'))
+
+/** Tasbih pertama dipakai untuk kartu cincin (P6). */
+const activeTasbih = computed<DhikrItem | null>(() => tasbihItems.value[0] ?? null)
+const tasbihCount = computed(() =>
+  activeTasbih.value ? prefs.tasbihCount(activeTasbih.value.id) : 0,
+)
+const TASBIH_TARGET = 33
 
 async function load(): Promise<void> {
   loading.value = true
@@ -188,172 +200,310 @@ function decrementPages(): void {
 function incrementPages(): void {
   tilawahPages.value = Math.min(999, tilawahPageCount.value + 1)
 }
+
+function openTasbih(): void {
+  tab.value = 'tasbih'
+}
+
+function openDoa(): void {
+  tab.value = 'doa'
+}
+
+function tapTasbih(): void {
+  if (activeTasbih.value) prefs.incrementTasbih(activeTasbih.value.id)
+}
+
+function resetTasbih(): void {
+  if (activeTasbih.value) prefs.resetTasbih(activeTasbih.value.id)
+}
 </script>
 
 <template>
-  <section class="dhikr stack">
-    <div class="card stack">
+  <section class="page dhikr">
+    <div class="page-head">
       <div>
-        <h1>Doa, Al-Ma'tsurat &amp; Tasbih</h1>
-        <p class="muted">
-          Tersedia offline setelah tersimpan. Setiap butir mencantumkan sumber dan
-          verifikatornya.
-        </p>
-      </div>
-
-      <div class="row" role="tablist" aria-label="Jenis dzikir">
-        <button
-          class="chip"
-          type="button"
-          role="tab"
-          data-testid="tab-doa"
-          :aria-selected="tab === 'doa'"
-          :aria-pressed="tab === 'doa'"
-          @click="tab = 'doa'"
-        >
-          Doa
-        </button>
-        <button
-          class="chip"
-          type="button"
-          role="tab"
-          data-testid="tab-matsurat"
-          :aria-selected="tab === 'matsurat'"
-          :aria-pressed="tab === 'matsurat'"
-          @click="tab = 'matsurat'"
-        >
-          Al-Ma'tsurat
-        </button>
-        <button
-          class="chip"
-          type="button"
-          role="tab"
-          data-testid="tab-tasbih"
-          :aria-selected="tab === 'tasbih'"
-          :aria-pressed="tab === 'tasbih'"
-          @click="tab = 'tasbih'"
-        >
-          Tasbih
-        </button>
-      </div>
-
-      <p v-if="offline" class="notice" role="status">
-        Mode offline: menampilkan data yang tersimpan di perangkat.
-      </p>
-      <p v-if="content.syncing" class="muted" role="status">Memeriksa pembaruan data offline…</p>
-      <p v-else-if="content.dhikrVersion" class="muted">
-        Data dzikir offline versi {{ content.dhikrVersion }}.
-      </p>
-      <p v-if="content.error" class="notice" role="status">
-        {{ content.error }}
-        <button class="chip" type="button" @click="content.refresh()">Coba lagi</button>
-      </p>
-    </div>
-
-    <div v-if="tab === 'matsurat'" class="card stack" aria-label="Pilihan Al-Ma'tsurat">
-      <div class="row" role="group" aria-label="Jenis Al-Ma'tsurat">
-        <button
-          class="chip"
-          type="button"
-          data-testid="variant-sughro"
-          :aria-pressed="variant === 'sughro'"
-          @click="variant = 'sughro'"
-        >
-          Sughro
-        </button>
-        <button
-          class="chip"
-          type="button"
-          data-testid="variant-kubro"
-          :aria-pressed="variant === 'kubro'"
-          @click="variant = 'kubro'"
-        >
-          Kubro
-        </button>
-      </div>
-      <div class="row" role="group" aria-label="Waktu Al-Ma'tsurat">
-        <button
-          class="chip"
-          type="button"
-          data-testid="session-pagi"
-          :aria-pressed="session === 'pagi'"
-          @click="session = 'pagi'"
-        >
-          Pagi
-        </button>
-        <button
-          class="chip"
-          type="button"
-          data-testid="session-petang"
-          :aria-pressed="session === 'petang'"
-          @click="session = 'petang'"
-        >
-          Petang
-        </button>
+        <h1>Dzikir</h1>
+        <p class="page-head__sub">Al-Ma'tsurat, do'a harian, dan tasbih digital</p>
       </div>
     </div>
 
-    <section class="stack" aria-label="Daftar dzikir">
-      <p v-if="loading" class="notice" role="status">Memuat data dzikir…</p>
+    <p v-if="offline" class="notice notice--warning" role="status">
+      Mode tersimpan: menampilkan data yang tersimpan di perangkat.
+    </p>
+    <p v-else-if="content.syncing" class="tiny" role="status">Memeriksa pembaruan data offline…</p>
+    <p v-else-if="content.dhikrVersion" class="tiny">
+      Data dzikir offline versi {{ content.dhikrVersion }}.
+    </p>
+    <p v-if="content.error" class="notice notice--error" role="alert">
+      {{ content.error }}
+      <button class="chip chip--soft" type="button" @click="content.refresh()">Coba lagi</button>
+    </p>
 
-      <div v-else-if="error && currentItems.length === 0" class="card stack">
-        <p class="notice notice--error" role="alert">{{ error }}</p>
-        <div class="row">
-          <button class="btn" type="button" @click="retry">Coba lagi</button>
+    <!-- Kartu Al-Ma'tsurat -->
+    <div class="card stack--tight dhikr__mat">
+      <div class="row row--nowrap">
+        <span class="dhikr__icon" aria-hidden="true">✧</span>
+        <div class="dhikr__head-body">
+          <p class="card__title">Al-Ma'tsurat</p>
+          <p class="tiny">Dibaca pagi &amp; petang</p>
         </div>
+        <RouterLink class="tiny dhikr__link" :to="{ name: 'matsurat' }">
+          Catat ke Yaumiyah
+        </RouterLink>
       </div>
 
-      <p v-else-if="currentItems.length === 0" class="card muted">{{ emptyMessage }}</p>
+      <div class="dhikr__grid">
+        <RouterLink
+          class="dhikr__quick"
+          :class="{ 'dhikr__quick--on': tab === 'matsurat' && variant === 'sughro' && session === 'pagi' }"
+          :to="{ name: 'matsurat', query: { variant: 'sughro', session: 'pagi' } }"
+          data-testid="variant-sughro-pagi"
+        >
+          Sughro pagi
+        </RouterLink>
+        <RouterLink
+          class="dhikr__quick"
+          :class="{ 'dhikr__quick--on': tab === 'matsurat' && variant === 'sughro' && session === 'petang' }"
+          :to="{ name: 'matsurat', query: { variant: 'sughro', session: 'petang' } }"
+          data-testid="variant-sughro-petang"
+        >
+          Sughro petang
+        </RouterLink>
+        <RouterLink
+          class="dhikr__quick"
+          :class="{ 'dhikr__quick--on': tab === 'matsurat' && variant === 'kubro' && session === 'pagi' }"
+          :to="{ name: 'matsurat', query: { variant: 'kubro', session: 'pagi' } }"
+          data-testid="variant-kubro-pagi"
+        >
+          Kubro pagi
+        </RouterLink>
+        <RouterLink
+          class="dhikr__quick"
+          :class="{ 'dhikr__quick--on': tab === 'matsurat' && variant === 'kubro' && session === 'petang' }"
+          :to="{ name: 'matsurat', query: { variant: 'kubro', session: 'petang' } }"
+          data-testid="variant-kubro-petang"
+        >
+          Kubro petang
+        </RouterLink>
+      </div>
+    </div>
+
+    <!-- Kartu Do'a harian -->
+    <RouterLink class="card dhikr__doa" :to="{ name: 'doa' }">
+      <span class="dhikr__icon" aria-hidden="true">❋</span>
+      <span class="dhikr__head-body">
+        <span class="card__title">Do'a harian</span>
+        <span class="tiny">Doa pilihan dari Al-Qur'an dan sunnah</span>
+      </span>
+      <span class="dhikr__chevron" aria-hidden="true">›</span>
+    </RouterLink>
+
+    <!-- Kartu Tasbih (P6) -->
+    <section class="dhikr__tasbih" aria-label="Tasbih">
+      <div class="dhikr__tasbih-deco dhikr__tasbih-deco--a" aria-hidden="true" />
+      <div class="dhikr__tasbih-deco dhikr__tasbih-deco--b" aria-hidden="true" />
+
+      <div class="row row--between row--nowrap dhikr__tasbih-top">
+        <p class="dhikr__tasbih-title">Tasbih</p>
+        <span class="dhikr__tasbih-chip">Target {{ TASBIH_TARGET }}</span>
+      </div>
+
+      <StateBlock v-if="loading" state="loading" :skeleton-rows="2" title="Memuat tasbih" />
+
+      <StateBlock
+        v-else-if="error && tasbihItems.length === 0"
+        state="error"
+        :message="error"
+        action-label="Coba lagi"
+        @action="retry"
+      />
+
+      <p v-else-if="!activeTasbih" class="dhikr__tasbih-empty">{{ emptyMessage }}</p>
 
       <template v-else>
-        <p v-if="error" class="notice notice--error" role="alert">{{ error }}</p>
-
-        <article
-          v-for="item in currentItems"
-          :key="item.id"
-          class="card stack dhikr__item"
-          :data-dhikr-id="item.id"
+        <button
+          type="button"
+          class="dhikr__ring"
+          aria-label="Hitung tasbih"
+          @click="tapTasbih"
         >
-          <h2 class="dhikr__title">
-            <span v-if="tab === 'matsurat'" class="muted dhikr__order">{{ item.order }}.</span>
-            {{ item.title ?? (tab === 'tasbih' ? 'Tasbih' : 'Dzikir') }}
-          </h2>
+          <span class="dhikr__ring-inner">
+            <span class="dhikr__ring-count" data-testid="tasbih-count">{{ tasbihCount }}</span>
+            <span class="dhikr__ring-sub">dari {{ TASBIH_TARGET }}</span>
+          </span>
+        </button>
 
-          <p v-if="item.arabic" class="arabic" lang="ar" dir="rtl">{{ item.arabic }}</p>
-          <p v-if="item.translation" class="dhikr__translation">{{ item.translation }}</p>
+        <p class="dhikr__lafaz">
+          {{ activeTasbih.title ?? activeTasbih.arabic ?? 'Tasbih' }}
+        </p>
+        <p class="dhikr__tasbih-source">
+          Sumber: {{ activeTasbih.source ?? 'belum dicantumkan' }}
+          <template v-if="activeTasbih.verified_by"> · Disetujui: {{ activeTasbih.verified_by }}</template>
+        </p>
 
-          <div v-if="tab === 'tasbih'" class="tasbih row">
-            <p class="tasbih__count" data-testid="tasbih-count">{{ prefs.tasbihCount(item.id) }}</p>
-            <button class="btn" type="button" @click="prefs.incrementTasbih(item.id)">
-              Hitung
-            </button>
-            <button
-              class="chip"
-              type="button"
-              :disabled="prefs.tasbihCount(item.id) === 0"
-              @click="prefs.resetTasbih(item.id)"
-            >
-              Reset
-            </button>
-          </div>
-
-          <p class="muted dhikr__source">
-            Sumber: {{ item.source ?? 'belum dicantumkan' }}
-            <template v-if="item.verified_by"> · Disetujui: {{ item.verified_by }}</template>
-          </p>
-        </article>
+        <div class="row dhikr__tasbih-actions">
+          <button type="button" class="dhikr__tasbih-btn" @click="openTasbih">Ganti dzikir</button>
+          <button
+            type="button"
+            class="dhikr__tasbih-btn dhikr__tasbih-btn--strong"
+            :disabled="tasbihCount === 0"
+            data-testid="tasbih-reset"
+            @click="resetTasbih"
+          >
+            Reset
+          </button>
+        </div>
+        <p class="dhikr__tasbih-note">Ketuk lingkaran untuk berdzikir</p>
       </template>
     </section>
+
+    <!-- Daftar lengkap doa/matsurat dari dataset -->
+    <details class="card dhikr__list-wrap">
+      <summary class="card__title">Semua bacaan</summary>
+
+      <div class="stack--tight dhikr__list">
+        <div class="row" role="tablist" aria-label="Jenis dzikir">
+          <button
+            class="chip"
+            type="button"
+            role="tab"
+            data-testid="tab-doa"
+            :aria-selected="tab === 'doa'"
+            :aria-pressed="tab === 'doa'"
+            @click="openDoa"
+          >
+            Doa
+          </button>
+          <button
+            class="chip"
+            type="button"
+            role="tab"
+            data-testid="tab-matsurat"
+            :aria-selected="tab === 'matsurat'"
+            :aria-pressed="tab === 'matsurat'"
+            @click="tab = 'matsurat'"
+          >
+            Al-Ma'tsurat
+          </button>
+          <button
+            class="chip"
+            type="button"
+            role="tab"
+            data-testid="tab-tasbih"
+            :aria-selected="tab === 'tasbih'"
+            :aria-pressed="tab === 'tasbih'"
+            @click="openTasbih"
+          >
+            Tasbih
+          </button>
+        </div>
+
+        <template v-if="tab === 'matsurat'">
+          <div class="row" role="group" aria-label="Jenis Al-Ma'tsurat">
+            <button
+              class="chip chip--soft"
+              type="button"
+              data-testid="variant-sughro"
+              :aria-pressed="variant === 'sughro'"
+              @click="variant = 'sughro'"
+            >
+              Sughro
+            </button>
+            <button
+              class="chip chip--soft"
+              type="button"
+              data-testid="variant-kubro"
+              :aria-pressed="variant === 'kubro'"
+              @click="variant = 'kubro'"
+            >
+              Kubro
+            </button>
+          </div>
+          <div class="row" role="group" aria-label="Waktu Al-Ma'tsurat">
+            <button
+              class="chip chip--soft"
+              type="button"
+              data-testid="session-pagi"
+              :aria-pressed="session === 'pagi'"
+              @click="session = 'pagi'"
+            >
+              Pagi
+            </button>
+            <button
+              class="chip chip--soft"
+              type="button"
+              data-testid="session-petang"
+              :aria-pressed="session === 'petang'"
+              @click="session = 'petang'"
+            >
+              Petang
+            </button>
+          </div>
+        </template>
+
+        <StateBlock v-if="loading" state="loading" :skeleton-rows="3" title="Memuat bacaan" />
+
+        <StateBlock
+          v-else-if="error && currentItems.length === 0"
+          state="error"
+          :message="error"
+          action-label="Coba lagi"
+          @action="retry"
+        />
+
+        <StateBlock v-else-if="currentItems.length === 0" state="empty" :message="emptyMessage" />
+
+        <template v-else>
+          <p v-if="error" class="notice notice--error" role="alert">{{ error }}</p>
+
+          <article
+            v-for="item in currentItems"
+            :key="item.id"
+            class="card stack--tight dhikr__item"
+            :data-dhikr-id="item.id"
+          >
+            <p class="card__title">
+              <span v-if="tab === 'matsurat'" class="tiny">{{ item.order }}.</span>
+              {{ item.title ?? (tab === 'tasbih' ? 'Tasbih' : 'Dzikir') }}
+            </p>
+
+            <p v-if="item.arabic" class="arabic dhikr__arabic" lang="ar" dir="rtl">
+              {{ item.arabic }}
+            </p>
+            <p v-if="item.translation" class="dhikr__translation">{{ item.translation }}</p>
+
+            <div v-if="tab === 'tasbih'" class="row">
+              <button class="btn btn--sm" type="button" @click="prefs.incrementTasbih(item.id)">
+                Hitung
+              </button>
+              <button
+                class="chip chip--soft"
+                type="button"
+                :disabled="prefs.tasbihCount(item.id) === 0"
+                @click="prefs.resetTasbih(item.id)"
+              >
+                Reset ({{ prefs.tasbihCount(item.id) }})
+              </button>
+            </div>
+
+            <p class="tiny dhikr__source">
+              Sumber: {{ item.source ?? 'belum dicantumkan' }}
+              <template v-if="item.verified_by"> · Disetujui: {{ item.verified_by }}</template>
+            </p>
+          </article>
+        </template>
+      </div>
+    </details>
 
     <template v-if="tab === 'matsurat'">
       <section
         v-if="canShortcut"
-        class="card stack shortcut"
+        class="card stack--tight shortcut"
         aria-label="Catat ke Yaumiyah"
         data-testid="yaumiyah-shortcut"
       >
-        <h2>Catat ke Yaumiyah</h2>
-        <p class="muted">
+        <p class="card__title">Catat ke Yaumiyah</p>
+        <p class="tiny">
           Tandai Al-Ma'tsurat {{ sessionLabel }} hari ini
           <template v-if="shortcut.today">({{ shortcut.today }})</template>.
           Tawaran mencatat tilawah tidak dikirim otomatis; Anda yang memilih.
@@ -362,7 +512,7 @@ function incrementPages(): void {
         <div class="row">
           <button
             v-if="!shortcut.alreadyRecorded(session)"
-            class="btn"
+            class="btn btn--sm"
             type="button"
             data-testid="record-matsurat"
             :disabled="shortcut.submittingMatsurat"
@@ -376,7 +526,7 @@ function incrementPages(): void {
 
           <button
             v-if="!tilawahOpen"
-            class="chip"
+            class="chip chip--soft"
             type="button"
             data-testid="open-tilawah"
             @click="openTilawah"
@@ -385,14 +535,14 @@ function incrementPages(): void {
           </button>
         </div>
 
-        <div v-if="tilawahOpen" class="stack shortcut__tilawah" data-testid="tilawah-prompt">
-          <p>
+        <div v-if="tilawahOpen" class="stack--tight shortcut__tilawah" data-testid="tilawah-prompt">
+          <p class="tiny">
             Apakah Anda membaca tilawah bersama Al-Ma'tsurat ini? Jumlah halaman tidak
             pernah negatif.
           </p>
           <div class="row">
             <button
-              class="chip"
+              class="btn-round"
               type="button"
               aria-label="Kurangi halaman"
               data-testid="tilawah-dec"
@@ -414,7 +564,7 @@ function incrementPages(): void {
               data-testid="tilawah-pages"
             />
             <button
-              class="chip"
+              class="btn-round"
               type="button"
               aria-label="Tambah halaman"
               data-testid="tilawah-inc"
@@ -433,7 +583,7 @@ function incrementPages(): void {
           </p>
           <div class="row">
             <button
-              class="btn"
+              class="btn btn--sm"
               type="button"
               data-testid="record-tilawah"
               :disabled="shortcut.submittingTilawah || Boolean(tilawahPagesError)"
@@ -441,7 +591,7 @@ function incrementPages(): void {
             >
               {{ shortcut.submittingTilawah ? 'Menyimpan…' : 'Catat tilawah' }}
             </button>
-            <button class="btn btn--secondary" type="button" @click="tilawahOpen = false">
+            <button class="btn btn--secondary btn--sm" type="button" @click="tilawahOpen = false">
               Tidak sekarang
             </button>
           </div>
@@ -462,26 +612,24 @@ function incrementPages(): void {
 
       <section
         v-else-if="!auth.isAuthenticated"
-        class="card stack"
+        class="card stack--tight"
         aria-label="Catat ke Yaumiyah"
         data-testid="shortcut-guest"
       >
-        <h2>Catat ke Yaumiyah</h2>
-        <p class="muted">
+        <p class="card__title">Catat ke Yaumiyah</p>
+        <p class="tiny">
           Masuk sebagai peserta untuk mencatat Al-Ma'tsurat pagi/petang ke Yaumiyah.
           Tamu tetap dapat membaca Al-Ma'tsurat secara offline.
         </p>
-        <div class="row">
-          <RouterLink
-            class="btn btn--secondary"
-            :to="{ name: 'login', query: { next: route.fullPath } }"
-          >
-            Masuk
-          </RouterLink>
-        </div>
+        <RouterLink
+          class="btn btn--secondary btn--sm"
+          :to="{ name: 'login', query: { next: route.fullPath } }"
+        >
+          Masuk
+        </RouterLink>
       </section>
 
-      <p v-else-if="shortcut.loading" class="muted">Memeriksa status Yaumiyah…</p>
+      <p v-else-if="shortcut.loading" class="tiny">Memeriksa status Yaumiyah…</p>
       <p v-else-if="shortcut.loadError" class="notice" role="status">
         {{ shortcut.loadError }}
       </p>
@@ -492,33 +640,257 @@ function incrementPages(): void {
 </template>
 
 <style scoped>
-.dhikr__item + .dhikr__item {
-  margin-top: 0;
+.dhikr__mat {
+  padding: 1rem;
 }
 
-.dhikr__title {
-  margin: 0;
-  font-size: 1.125rem;
+.dhikr__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  color: var(--accent-primary);
+  font-size: 16px;
+  flex: 0 0 auto;
 }
 
-.dhikr__order {
+.dhikr__head-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.dhikr__link {
+  color: var(--accent-link);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.dhikr__grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.dhikr__quick {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent-primary-strong);
+  font-size: var(--font-size-tiny);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.dhikr__quick--on {
+  background: var(--accent-soft-strong);
+}
+
+.dhikr__doa {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+}
+
+.dhikr__chevron {
+  color: var(--text-tertiary);
+  font-size: 20px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+
+/* --- Kartu Tasbih hijau gelap (P6) --- */
+.dhikr__tasbih {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 1rem 1.125rem 1.25rem;
+  border-radius: 26px;
+  background: #0f3a2b;
+  color: #ffffff;
+}
+
+.dhikr__tasbih-deco {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.dhikr__tasbih-deco--a {
+  width: 160px;
+  height: 160px;
+  right: -30px;
+  top: -20px;
+  background: rgba(22, 74, 55, 0.55);
+}
+
+.dhikr__tasbih-deco--b {
+  width: 130px;
+  height: 130px;
+  left: -20px;
+  bottom: -20px;
+  background: rgba(22, 74, 55, 0.45);
+}
+
+.dhikr__tasbih-top {
+  position: relative;
+  width: 100%;
+}
+
+.dhikr__tasbih-title {
+  font-size: var(--font-size-body);
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.dhikr__tasbih-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 0 0.875rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: var(--font-size-tiny);
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.dhikr__tasbih-empty {
+  position: relative;
+  font-size: var(--font-size-small);
+  color: #9fd3bf;
+}
+
+.dhikr__ring {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 172px;
+  height: 172px;
+  margin: 1rem 0 0.5rem;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.dhikr__ring:active .dhikr__ring-inner {
+  transform: scale(0.97);
+}
+
+.dhikr__ring-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  background: #18543f;
+  border: 2px solid var(--accent-mid);
+  transition: transform 0.1s ease;
+}
+
+.dhikr__ring-count {
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+
+.dhikr__ring-sub {
+  font-size: var(--font-size-tiny);
   font-weight: 500;
+  color: #9fd3bf;
+}
+
+.dhikr__lafaz {
+  position: relative;
+  font-size: 15px;
+  font-weight: 600;
+  color: #ffffff;
+  text-align: center;
+}
+
+.dhikr__tasbih-source {
+  position: relative;
+  font-size: var(--font-size-tiny);
+  font-weight: 500;
+  color: #9fd3bf;
+  text-align: center;
+}
+
+.dhikr__tasbih-actions {
+  position: relative;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.dhikr__tasbih-btn {
+  flex: 1 1 0;
+  min-height: 44px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font-size: var(--font-size-small);
+  font-weight: 600;
+}
+
+.dhikr__tasbih-btn--strong {
+  background: rgba(255, 255, 255, 0.18);
+  border-color: transparent;
+  font-weight: 700;
+}
+
+.dhikr__tasbih-btn:disabled {
+  opacity: 0.5;
+}
+
+.dhikr__tasbih-note {
+  position: relative;
+  font-size: 10px;
+  font-weight: 500;
+  color: #8fc2ae;
+}
+
+/* --- Daftar lengkap --- */
+.dhikr__list-wrap {
+  padding: 0.875rem 1rem;
+}
+
+.dhikr__list {
+  margin-top: 0.75rem;
+}
+
+.dhikr__arabic {
+  font-size: 21px;
 }
 
 .dhikr__translation {
   margin: 0;
+  font-size: var(--font-size-small);
+  color: var(--text-body);
 }
 
 .dhikr__source {
-  font-size: 0.8125rem;
-}
-
-.tasbih__count {
-  margin: 0;
-  min-width: 3.5rem;
-  font-size: 2rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
 }
 
 .shortcut {

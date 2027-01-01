@@ -3,7 +3,7 @@
 Platform ibadah harian dan monitoring mentoring untuk mahasiswa berumur 18 tahun ke atas.
 Website responsif berbasis PWA di atas REST API.
 
-Status: Fase 1 (Fondasi), Fase 2 (Mentoring), Fase 3 (Yaumiyah), dan Fase 4 (Ibadah & PWA) selesai (PRD v1.1). Fase 5 (penyempurnaan UI/UX) belum dikerjakan.
+Status: Fase 1 (Fondasi), Fase 2 (Mentoring), Fase 3 (Yaumiyah), Fase 4 (Ibadah & PWA), dan Fase 5 (UI/UX dan penyelesaian) selesai (PRD v1.1).
 
 ## Fitur utama
 
@@ -189,6 +189,40 @@ tajwid menunggu konfirmasi lisensi dan verifikasi 100 ayat contoh. Berkas
 berlisensi (PO-03). Catatan atribusi "EQuran.id (teks Kemenag RI) · AlQuran.cloud
 (peta juz)" tampil di layar Al-Qur'an.
 
+#### Fase 5 - UI/UX dan penyelesaian
+
+Frontend mengikuti wireframe/UI/prototype Figma (29 frame) dengan palet hijau:
+latar `#f4f6f3`, kartu `#ffffff` bersendikan `#e3e9e4`, aksen `#1b5741`,
+aksen lembut `#e7f3ed`, teks `#13251e`/`#33463e`/`#6c7b74`. Token ada di
+`frontend/src/styles/tokens.css` (termasuk mode gelap) dan komponen dasar di
+`frontend/src/styles/base.css`.
+
+- Kerangka mobile-first dengan navigasi bawah 5 butir dan tombol Dzikir di
+  tengah (`components/BottomNav.vue`); layar penuh untuk masuk, pemindai QR,
+  dan dzikir.
+- Enam kondisi tampilan yang seragam lewat `components/StateBlock.vue`:
+  memuat, kosong, gagal, offline, berhasil, dan terkunci.
+- Rute baru: `/ibadah/yaumiyah`, `/ibadah/rekap`, `/ibadah/target`,
+  `/ibadah/izin`, `/izinkan-scan`, `/ibadah/kota`, `/ibadah/dzikir/doa`,
+  `/ibadah/dzikir/matsurat`, `/akun`, `/akun/pengaturan`, serta rute admin
+  `/admin/sesi`, `/admin/sesi/:id/kehadiran`, `/admin/laporan`,
+  `/admin/peserta`, `/admin/kelompok`, `/admin/pengaturan`. Rute admin
+  memerlukan `requiresSuperAdmin` untuk aksi khusus super admin.
+- Layar Fase 5: Yaumiyah harian dengan stepper per komponen dan kunci
+  `row_version` (konflik 409 memuat ulang), Rekap, Target, Izin/halangan,
+  pemindai QR kehadiran, jadwal kota, Doa, Al-Ma'tsurat, Akun, Pengaturan
+  akun, serta layar admin untuk sesi, kehadiran, laporan, peserta, kelompok,
+  dan pengaturan.
+- Tampilan ulang: Beranda, Masuk (dengan "Lanjut tanpa login"), Aktivasi akun
+  (password sementara + pemberitahuan privasi + checkbox persetujuan),
+  Jadwal Sholat, Al-Qur'an (tab Surat/Juz/Bookmark dan kartu "Terakhir
+  dibaca"), Pembaca (kartu "Catat tilawah"), Dzikir dan tasbih (kartu tasbih
+  hijau gelap), Privasi, dan Halaman tidak ditemukan.
+- Fitur backend yang belum ada (data-requests, pengumuman) menampilkan
+  penjelasan "segera hadir" tanpa memanggil API palsu.
+- Test frontend Fase 5: `lib/yaumiyahScreen.spec.ts`, `lib/dayLabel.spec.ts`,
+  `lib/weekday.spec.ts`, dan `stores/yaumiyahScreen.spec.ts`.
+
 ### Frontend
 
 ```bash
@@ -225,7 +259,7 @@ repositori ke path ASCII atau salin `frontend` ke path ASCII untuk membangun.
   mengirim `X-Forwarded-Proto`, daftarkan IP-nya di
   `Config\App::$proxyIPs` agar `isSecure()` membacanya.
 
-Status: Fase 1 (Fondasi), Fase 2 (Mentoring), Fase 3 (Yaumiyah), dan Fase 4 (Ibadah & PWA) selesai. Fase 5 belum dikerjakan.
+Status: Fase 1 (Fondasi), Fase 2 (Mentoring), Fase 3 (Yaumiyah), Fase 4 (Ibadah & PWA), dan Fase 5 (UI/UX dan penyelesaian) selesai.
 
 ### Dokumentasi
 

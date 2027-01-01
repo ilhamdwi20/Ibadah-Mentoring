@@ -2,7 +2,9 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import IbadahSettings from '@/components/IbadahSettings.vue'
+import StateBlock from '@/components/StateBlock.vue'
 import { PRAYER_LABELS, PRAYER_ORDER } from '@/lib/prayer'
+import { formatDayLabel } from '@/lib/dayLabel'
 import { useAuthStore } from '@/stores/auth'
 import { usePrayerStore } from '@/stores/prayer'
 import { usePrefsStore } from '@/stores/prefs'
@@ -11,6 +13,9 @@ import type { PrayerTimeKey } from '@/types/ibadah'
 /**
  * Jadwal sholat, countdown, adzan, Hijriah, dan pengingat puasa
  * (FR-PRY-01..07, FR-QRN-08).
+ *
+ * Fase 5: mengikuti Figma - kartu hijau "Shalat berikutnya" dengan countdown,
+ * kartu jadwal hari ini dengan baris aktif, tombol adzan, dan pengingat puasa.
  */
 const auth = useAuthStore()
 const prayer = usePrayerStore()
@@ -36,6 +41,12 @@ const todayHighlight = computed(() => {
 })
 
 const hijriOffset = computed(() => prayer.hijriPayload?.offset ?? prefs.hijriOffset)
+
+const todayLabel = computed(() => formatDayLabel(prayer.todayDate))
+
+const selectedCity = computed(() => prayer.selectedCity)
+
+const scheduleLoading = computed(() => prayer.scheduleLoading && !todayRow.value)
 
 watch(
   () => prayer.selectedCity?.code,
@@ -69,7 +80,7 @@ function isHighlighted(key: PrayerTimeKey): boolean {
 }
 
 function displayTime(time: string | null): string {
-  return time && time.length > 0 ? time : '—'
+  return time && time.length > 0 ? time.replace(':', '.') : '—'
 }
 
 function toggleAdzan(): void {
@@ -78,17 +89,20 @@ function toggleAdzan(): void {
 </script>
 
 <template>
-  <section class="prayer stack">
-    <div class="card stack">
+  <section class="page prayer">
+    <div class="page-head">
       <div>
         <h1>Jadwal Sholat</h1>
-        <p class="muted">
+        <p class="page-head__sub">
           Sumber jadwal: EQuran.id (metode Kemenag RI). Pilih provinsi lalu kabupaten/kota.
         </p>
       </div>
+      <RouterLink class="chip chip--soft" to="/ibadah/kota">Pilih kota</RouterLink>
+    </div>
 
+    <div class="card stack--tight">
       <div class="prayer__picker row">
-        <div class="prayer__field">
+        <div class="prayer__field field-group">
           <label class="label" for="province">Provinsi</label>
           <select
             id="province"
@@ -103,7 +117,7 @@ function toggleAdzan(): void {
           </select>
         </div>
 
-        <div class="prayer__field">
+        <div class="prayer__field field-group">
           <label class="label" for="city">Kabupaten/Kota</label>
           <select
             id="city"
@@ -121,133 +135,139 @@ function toggleAdzan(): void {
         </div>
       </div>
 
-      <p v-if="prayer.citiesLoading && prayer.cities.length === 0" class="muted">
+      <p v-if="prayer.citiesLoading && prayer.cities.length === 0" class="tiny">
         Memuat daftar kota…
       </p>
       <p v-if="prayer.citiesError" class="notice" role="status">
         {{ prayer.citiesError }}
         <button class="chip" type="button" @click="prayer.loadCities(true)">Coba lagi</button>
       </p>
-      <p v-if="!prayer.citiesLoading && prayer.citiesLoaded && prayer.cities.length === 0" class="muted">
+      <p
+        v-if="!prayer.citiesLoading && prayer.citiesLoaded && prayer.cities.length === 0"
+        class="tiny"
+      >
         Daftar kota belum tersedia di server.
       </p>
     </div>
 
-    <section v-if="!prayer.selectedCity" class="card stack" data-testid="prayer-empty">
-      <h2>Belum ada kota dipilih</h2>
-      <p class="muted">
-        Pilih provinsi dan kabupaten/kota untuk melihat jadwal sholat serta countdown ke
-        waktu sholat berikutnya. Pilihan Anda sebagai tamu tersimpan di perangkat ini.
-      </p>
-      <p v-if="prayer.hijriPayload" class="muted">
+    <template v-if="!prayer.selectedCity">
+      <StateBlock
+        state="empty"
+        title="Belum ada kota dipilih"
+        message="Pilih provinsi dan kabupaten/kota untuk melihat jadwal sholat serta countdown ke waktu sholat berikutnya. Pilihan Anda sebagai tamu tersimpan di perangkat ini."
+      />
+      <p v-if="prayer.hijriPayload" class="tiny prayer__hijri-note">
         Tanggal Hijriah hari ini: <strong>{{ prayer.hijri.formatted }}</strong>
-        <template v-if="hijriOffset !== 0"> (offset {{ hijriOffset > 0 ? '+' : '' }}{{ hijriOffset }})</template>
+        <template v-if="hijriOffset !== 0">
+          (offset {{ hijriOffset > 0 ? '+' : '' }}{{ hijriOffset }})
+        </template>
       </p>
-    </section>
+    </template>
 
-    <template v-else>
-      <section class="card stack" aria-label="Countdown waktu sholat">
-        <div class="row prayer__city-head">
-          <div>
-            <h2>{{ prayer.selectedCity.name }}</h2>
-            <p class="muted">
-              {{ prayer.selectedCity.province }} · Zona {{ prayer.selectedCity.zone }}
-              ({{ prayer.selectedCity.timezone }})
-            </p>
-          </div>
-          <span class="chip" aria-pressed="true">{{ prayer.selectedCity.zone }}</span>
-        </div>
-
-        <p v-if="prayer.scheduleLoading && !todayRow" class="notice" role="status">
-          Memuat jadwal sholat…
-        </p>
-        <p v-if="prayer.scheduleError" class="notice notice--error" role="alert">
-          {{ prayer.scheduleError }}
-          <button class="chip" type="button" @click="prayer.loadSchedule()">Coba lagi</button>
-        </p>
-        <p v-if="prayer.scheduleNotice" class="notice" role="status" data-testid="stale-notice">
-          {{ prayer.scheduleNotice }}
+    <template v-else-if="selectedCity">
+      <div class="card card--accent prayer__next">
+        <div class="prayer__next-deco" aria-hidden="true" />
+        <p class="prayer__city-line">
+          {{ selectedCity.name }} · Zona {{ selectedCity.zone }}
         </p>
 
-        <template v-if="prayer.nextPrayer">
+        <StateBlock
+          v-if="scheduleLoading"
+          state="loading"
+          :skeleton-rows="2"
+          title="Memuat jadwal sholat"
+        />
+
+        <StateBlock
+          v-else-if="prayer.scheduleError && !todayRow"
+          state="error"
+          :message="prayer.scheduleError"
+          action-label="Coba lagi"
+          @action="prayer.loadSchedule()"
+        />
+
+        <template v-else-if="prayer.nextPrayer">
           <p class="prayer__next-label">
             Menuju {{ prayer.nextPrayer.label }}
             <template v-if="prayer.nextPrayer.isTomorrow"> (besok)</template>
-            pukul {{ prayer.nextPrayer.time }} {{ prayer.selectedCity.zone }}
+            pukul {{ prayer.nextPrayer.time }} {{ selectedCity.zone }}
           </p>
           <p class="prayer__countdown" data-testid="prayer-countdown">{{ prayer.countdown }}</p>
-          <p class="muted">Countdown dihitung menurut zona waktu kota, bukan zona waktu perangkat.</p>
+          <p class="prayer__next-note">
+            Countdown dihitung menurut zona waktu kota, bukan zona waktu perangkat.
+          </p>
         </template>
-        <p v-else-if="!prayer.scheduleLoading" class="muted">
+        <p v-else class="prayer__next-note">
           Countdown belum tersedia. Jadwal bulan ini dan bulan depan belum termuat.
         </p>
 
-        <div class="prayer__hijri">
-          <span class="muted">Tanggal Hijriah:</span>
+        <p class="prayer__hijri">
+          <span class="prayer__next-note">Tanggal Hijriah:</span>
           <strong>{{ prayer.hijri.formatted }}</strong>
-          <span v-if="hijriOffset !== 0" class="muted">
+          <span v-if="hijriOffset !== 0" class="prayer__next-note">
             (offset {{ hijriOffset > 0 ? '+' : '' }}{{ hijriOffset }})
           </span>
-        </div>
-      </section>
+        </p>
+      </div>
 
-      <section
+      <p v-if="prayer.scheduleNotice" class="notice" role="status" data-testid="stale-notice">
+        {{ prayer.scheduleNotice }}
+      </p>
+
+      <div
         v-if="prayer.showFastingBanner && prayer.fastingBannerMessage"
-        class="card prayer__fasting"
+        class="card card--warning stack--tight prayer__fasting"
         role="status"
         data-testid="fasting-banner"
       >
-        <h2>Pengingat puasa sunnah</h2>
-        <p>{{ prayer.fastingBannerMessage }}</p>
-        <p class="muted">
+        <p class="card__title">Pengingat puasa sunnah</p>
+        <p class="small">{{ prayer.fastingBannerMessage }}</p>
+        <p class="tiny">
           Pengingat tampil setelah Maghrib untuk puasa besok. Tanggal yang dikecualikan
           (Ramadhan, Idul Fitri, dan 10–13 Dzulhijjah) tidak pernah diingatkan.
         </p>
-      </section>
+      </div>
 
-      <section class="card stack" aria-label="Jadwal hari ini">
-        <h2>Jadwal hari ini</h2>
-        <p v-if="!todayRow && prayer.scheduleLoading" class="muted">Memuat…</p>
-        <template v-else-if="todayRow">
-          <p class="muted">{{ todayRow.date }} · {{ prayer.selectedCity.zone }}</p>
-          <div class="prayer__table-wrap">
-            <table class="prayer__table">
-              <thead>
-                <tr>
-                  <th scope="col">Waktu</th>
-                  <th scope="col">Jam</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr>
-                  <th scope="row">Imsak</th>
-                  <td>{{ displayTime(todayRow.imsak) }}</td>
-                </tr>
-                <tr
-                  v-for="column in prayerColumns"
-                  :key="column.key"
-                  :class="{ 'prayer__row--next': isHighlighted(column.key) }"
-                >
-                  <th scope="row">{{ column.label }}</th>
-                  <td>{{ displayTime(todayRow[column.key]) }}</td>
-                </tr>
-                <tr>
-                  <th scope="row">Terbit</th>
-                  <td>{{ displayTime(todayRow.sunrise) }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <p class="muted prayer__source">Sumber: EQuran.id (Bimas Islam Kemenag RI).</p>
-        </template>
-        <p v-else class="muted">Jadwal hari ini belum tersedia.</p>
-      </section>
+      <div class="card card--flat prayer__schedule" aria-label="Jadwal hari ini">
+        <div class="list-row">
+          <span class="card__label">Jadwal shalat hari ini</span>
+          <span class="tiny">{{ todayLabel }}</span>
+        </div>
 
-      <section class="card stack" aria-label="Suara adzan">
-        <h2>Suara adzan</h2>
+        <p v-if="!todayRow && prayer.scheduleLoading" class="tiny prayer__loading">Memuat…</p>
+
+        <ul v-else-if="todayRow" class="prayer__list">
+          <li class="prayer__row">
+            <span class="prayer__name">Imsak</span>
+            <span class="prayer__time">{{ displayTime(todayRow.imsak) }}</span>
+          </li>
+          <li
+            v-for="column in prayerColumns"
+            :key="column.key"
+            class="prayer__row"
+            :class="{ 'prayer__row--active': isHighlighted(column.key) }"
+          >
+            <span class="prayer__name">{{ column.label }}</span>
+            <span class="prayer__time">{{ displayTime(todayRow[column.key]) }}</span>
+          </li>
+          <li class="prayer__row">
+            <span class="prayer__name">Terbit</span>
+            <span class="prayer__time">{{ displayTime(todayRow.sunrise) }}</span>
+          </li>
+        </ul>
+
+        <p v-else class="tiny prayer__loading">Jadwal hari ini belum tersedia.</p>
+
+        <div class="list-row">
+          <span class="tiny">Sumber: EQuran.id (Bimas Islam Kemenag RI).</span>
+        </div>
+      </div>
+
+      <div class="card stack--tight">
+        <p class="card__title">Suara adzan</p>
         <div class="row">
           <button
-            class="btn"
+            class="btn btn--sm"
             :class="{ 'btn--secondary': prefs.adzanEnabled }"
             type="button"
             data-testid="adzan-toggle"
@@ -258,7 +278,7 @@ function toggleAdzan(): void {
           </button>
           <button
             v-if="prefs.adzanEnabled"
-            class="chip"
+            class="chip chip--soft"
             type="button"
             data-testid="adzan-test"
             @click="prayer.replayAdzan()"
@@ -266,24 +286,24 @@ function toggleAdzan(): void {
             Uji suara adzan
           </button>
         </div>
-        <p class="muted">
+        <p class="tiny">
           Adzan berbunyi saat aplikasi terbuka. Tidak bersuara saat aplikasi ditutup.
         </p>
         <p v-if="prayer.adzanNotice" class="notice" role="status">{{ prayer.adzanNotice }}</p>
         <p v-if="prayer.lastAdzanError" class="notice notice--error" role="alert">
           {{ prayer.lastAdzanError }}
         </p>
-      </section>
+      </div>
     </template>
 
     <div class="row">
-      <RouterLink class="chip" to="/ibadah/quran">Baca Al-Qur'an</RouterLink>
-      <RouterLink class="chip" to="/ibadah/dzikir">Doa, Al-Ma'tsurat &amp; Tasbih</RouterLink>
+      <RouterLink class="chip chip--soft" to="/ibadah/quran">Baca Al-Qur'an</RouterLink>
+      <RouterLink class="chip chip--soft" to="/ibadah/dzikir">Doa, Al-Ma'tsurat &amp; Tasbih</RouterLink>
     </div>
 
-    <p v-if="!auth.isAuthenticated" class="muted">
+    <p v-if="!auth.isAuthenticated" class="tiny">
       Sebagai tamu, pilihan kota hanya tersimpan di perangkat ini.
-      <RouterLink :to="{ name: 'login', query: { next: '/ibadah' } }">Masuk</RouterLink>
+      <RouterLink class="prayer__link" :to="{ name: 'login', query: { next: '/ibadah' } }">Masuk</RouterLink>
       agar pilihan kota dan bookmark tersinkron di semua perangkat.
     </p>
     <p v-if="auth.isAuthenticated && prayer.preferenceError" class="notice" role="status">
@@ -297,84 +317,135 @@ function toggleAdzan(): void {
 <style scoped>
 .prayer__picker {
   align-items: flex-end;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .prayer__field {
-  flex: 1 1 14rem;
+  flex: 1 1 8rem;
   min-width: 0;
 }
 
-.prayer__city-head {
-  align-items: flex-start;
-  justify-content: space-between;
+.prayer__next {
+  position: relative;
+  overflow: hidden;
+  padding: 1rem 1.125rem 1.125rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
 }
 
-.prayer__city-head h2 {
-  margin-bottom: 0.25rem;
+.prayer__next-deco {
+  position: absolute;
+  right: -18px;
+  top: -22px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background: var(--accent-decor);
+  pointer-events: none;
+}
+
+.prayer__city-line {
+  position: relative;
+  font-size: var(--font-size-tiny);
+  font-weight: 600;
+  color: var(--text-on-accent-muted);
 }
 
 .prayer__next-label {
-  margin: 0;
-  color: var(--text-secondary);
+  position: relative;
+  font-size: var(--font-size-small);
+  font-weight: 500;
+  color: var(--text-on-accent-muted);
 }
 
 .prayer__countdown {
+  position: relative;
   margin: 0;
-  font-size: clamp(2.5rem, 8vw, 3.75rem);
+  font-size: clamp(2.25rem, 8vw, 3.25rem);
   font-weight: 700;
   letter-spacing: 0.02em;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
+  color: #ffffff;
+}
+
+.prayer__next-note {
+  position: relative;
+  font-size: var(--font-size-tiny);
+  color: var(--text-on-accent-muted);
 }
 
 .prayer__hijri {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   gap: 0.375rem;
   align-items: baseline;
+  color: #ffffff;
+  font-size: var(--font-size-small);
 }
 
 .prayer__fasting {
-  border-left: 4px solid var(--accent-primary);
+  border-left: 4px solid var(--warning-text);
 }
 
-.prayer__table-wrap {
-  overflow-x: auto;
+.prayer__schedule {
+  padding: 0;
 }
 
-.prayer__table {
-  width: 100%;
-  border-collapse: collapse;
+.prayer__list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0.375rem 0.5rem;
 }
 
-.prayer__table th,
-.prayer__table td {
-  padding: 0.625rem 0.5rem;
-  text-align: left;
-  border-bottom: 1px solid var(--surface-field-border);
+.prayer__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  padding: 0.25rem 0.75rem;
+  border-radius: 10px;
 }
 
-.prayer__table thead th {
-  font-size: 0.8125rem;
-  color: var(--text-secondary);
+.prayer__row + .prayer__row {
+  margin-top: 0.25rem;
+}
+
+.prayer__row--active {
+  background: var(--accent-soft);
+}
+
+.prayer__name {
+  font-size: var(--font-size-body);
   font-weight: 500;
+  color: var(--text-body);
 }
 
-.prayer__table tbody th {
-  font-weight: 500;
-}
-
-.prayer__table td {
+.prayer__time {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: var(--text-primary);
   font-variant-numeric: tabular-nums;
+}
+
+.prayer__row--active .prayer__name,
+.prayer__row--active .prayer__time {
+  color: var(--accent-primary-strong);
+  font-weight: 700;
+}
+
+.prayer__loading {
+  padding: 0 1rem 0.75rem;
+}
+
+.prayer__link {
+  color: var(--accent-link);
   font-weight: 600;
 }
 
-.prayer__row--next {
-  background: var(--surface-secondary-button);
-}
-
-.prayer__source {
-  font-size: 0.8125rem;
+.prayer__hijri-note {
+  text-align: center;
 }
 </style>

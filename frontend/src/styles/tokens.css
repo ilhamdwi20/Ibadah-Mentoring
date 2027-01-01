@@ -1,32 +1,122 @@
+/*
+ * Token desain Fase 5 - mengikuti Figma "Mentoring" (wireframe/UI/prototype).
+ *
+ * Palet hijau: latar #f4f6f3, kartu #ffffff bergaris #e3e9e4, aksen #1b5741,
+ * aksen lembut #e7f3ed, teks #13251e / #6c7b74. Nilai lama Apple tetap
+ * dipakai lewat alias agar komponen Fase 4 tidak perlu diubah semua.
+ */
 :root {
-  --surface-page: #F5F5F7;
-  --surface-card: #FFFFFF;
-  --surface-secondary-button: #E8E8ED;
-  --surface-field-border: #D2D2D7;
-  --text-primary: #1D1D1F;
-  --text-secondary: #6E6E73;
-  --text-inverse: #FFFFFF;
-  --accent-primary: #0071E3;
-  --accent-link: #0066CC;
-  --danger-text: #B3261E;
+  /* Latar & permukaan */
+  --surface-page: #f4f6f3;
+  --surface-card: #ffffff;
+  --surface-card-border: #e3e9e4;
+  --surface-muted: #f6f8f6;
+  --surface-secondary-button: #e6ebe7;
+  --surface-field-border: #e3e9e4;
+  --surface-overlay: rgba(19, 37, 30, 0.45);
+
+  /* Teks */
+  --text-primary: #13251e;
+  --text-body: #33463e;
+  --text-secondary: #6c7b74;
+  --text-tertiary: #93a19a;
+  --text-inverse: #ffffff;
+  --text-on-accent-muted: #bfe3d5;
+
+  /* Aksen */
+  --accent-primary: #1b5741;
+  --accent-primary-strong: #0f3a2b;
+  --accent-primary-hover: #164a37;
+  --accent-soft: #e7f3ed;
+  --accent-soft-strong: #cfe5da;
+  --accent-mid: #2e8b6e;
+  --accent-mid-soft: #48a585;
+  --accent-link: #1e6b4e;
+  --accent-decor: #247457;
+
+  /* Status */
+  --danger-text: #b3261e;
+  --danger-soft: #fbeae8;
+  --warning-text: #8a5905;
+  --warning-soft: #fdf3e1;
+  --warning-border: #f0dcb8;
+  --warning-muted: #8a6a2f;
+  --info-soft: #f1f8f4;
+  --info-border: #cfe5da;
+  --info-text: #426052;
+  --success-text: #0f3a2b;
+  --neutral-chip-bg: #ecefec;
+
+  /* Garis */
+  --divider: #eef2ee;
+  --divider-strong: #e4eae6;
+  --progress-track: #e7ece8;
+
+  /* Bentuk */
   --radius-card: 18px;
-  --radius-field: 12px;
+  --radius-card-lg: 22px;
+  --radius-field: 14px;
+  --radius-chip: 16px;
   --radius-pill: 999px;
-  --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, Roboto, Arial, sans-serif;
+
+  /* Huruf */
+  --font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, Arial, sans-serif;
+  --font-size-title: 22px;
+  --font-size-greeting: 17px;
+  --font-size-section: 15px;
+  --font-size-body: 13px;
+  --font-size-small: 12px;
+  --font-size-tiny: 11px;
+  --font-size-display: 28px;
+
+  /* Ukuran sentuh & tata letak */
   --touch-target: 44px;
   --arabic-font-size: 30px;
+  --shell-max-width: 430px;
+  --bottom-nav-height: 78px;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Dark mode (FR-QRN-08): token warna dibalik, aksen sedikit lebih terang. */
+/* Dark mode (FR-QRN-08): permukaan gelap, aksen hijau lebih terang. */
 :root[data-theme='dark'] {
-  --surface-page: #000000;
-  --surface-card: #1C1C1E;
-  --surface-secondary-button: #2C2C2E;
-  --surface-field-border: #3A3A3C;
-  --text-primary: #F5F5F7;
-  --text-secondary: #A1A1A6;
-  --text-inverse: #FFFFFF;
-  --accent-primary: #0A84FF;
-  --accent-link: #64D2FF;
-  --danger-text: #FF9E9E;
+  --surface-page: #0b1411;
+  --surface-card: #14201b;
+  --surface-card-border: #24342c;
+  --surface-muted: #101a16;
+  --surface-secondary-button: #1e2e27;
+  --surface-field-border: #2a3b33;
+  --surface-overlay: rgba(0, 0, 0, 0.6);
+
+  --text-primary: #eef5f1;
+  --text-body: #d2e0d8;
+  --text-secondary: #a4b6ac;
+  --text-tertiary: #7f9188;
+  --text-inverse: #06201a;
+  --text-on-accent-muted: #a9d6c4;
+
+  --accent-primary: #3fa37f;
+  --accent-primary-strong: #0b1f18;
+  --accent-primary-hover: #4bb48e;
+  --accent-soft: #17352a;
+  --accent-soft-strong: #1f4435;
+  --accent-mid: #48a585;
+  --accent-mid-soft: #56b596;
+  --accent-link: #6fc9a6;
+  --accent-decor: #2b7d63;
+
+  --danger-text: #ff9e9e;
+  --danger-soft: #3a1d1b;
+  --warning-text: #f0c987;
+  --warning-soft: #33270f;
+  --warning-border: #4a3a1a;
+  --warning-muted: #d9bd8a;
+  --info-soft: #13271f;
+  --info-border: #23483a;
+  --info-text: #a8ccbb;
+  --success-text: #a9d6c4;
+  --neutral-chip-bg: #1c2b24;
+
+  --divider: #1d2b24;
+  --divider-strong: #26362e;
+  --progress-track: #22322a;
 }

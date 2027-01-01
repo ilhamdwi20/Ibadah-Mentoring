@@ -5,6 +5,42 @@ penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Belum dirilis]
 
+### Fase 5 - UI/UX dan penyelesaian (Figma)
+
+Mengikuti wireframe, UI, dan prototipe Figma (frame P0-P16, M1-M7, A1-A4,
+S1) dengan palet hijau (`#1b5741` aksen, latar `#f4f6f3`, kartu `#e3e9e4`).
+Tidak mengubah aturan bisnis BR-01..BR-21 dan tidak menambah endpoint backend.
+
+#### Ditambahkan
+
+- Token desain dan komponen dasar: `frontend/src/styles/tokens.css`
+  (termasuk mode gelap), `frontend/src/styles/base.css` (tombol, kartu,
+  field, segmented, chip, list-row, progress, avatar, notice, arabic),
+  `components/StateBlock.vue` (enam kondisi S1: memuat, kosong, gagal,
+  offline, berhasil, terkunci), `components/BottomNav.vue` (navigasi bawah
+  5 butir dengan tombol Dzikir di tengah).
+- Kerangka aplikasi mobile-first `App.vue` (layar penuh untuk `login`,
+  `scan`, `dzikir`), router Fase 5 lengkap dengan penjaga `requiresSuperAdmin`.
+- Tipe dan klien Yaumiyah Fase 5: `types/fase5.ts`, `api/yaumiyah.ts`,
+  `lib/yaumiyahScreen.ts`, `lib/dayLabel.ts`, `lib/weekday.ts`,
+  `stores/yaumiyahScreen.ts`.
+- Layar baru: Yaumiyah (P3/P4), Rekap (P9), Target (P11), Izin (P10),
+  Pemindai QR (P8), Kota (P7), Doa (P13), Al-Ma'tsurat (P12), Akun (P16),
+  Pengaturan akun, serta layar admin Sesi (M1/M2), Kehadiran (M3),
+  Laporan (M4), Peserta (M5), Kelompok (M6), Pengaturan (A3).
+- Tampilan ulang sesuai Figma: Beranda (P2), Masuk (P0), Aktivasi akun /
+  ganti password (P1, memuat kartu pemberitahuan privasi + checkbox
+  persetujuan), Jadwal Sholat, Al-Qur'an (P5, tab Surat/Juz/Bookmark dan
+  kartu "Terakhir dibaca"), Pembaca + kartu "Catat tilawah" (P14),
+  Dzikir dan tasbih (P6), Privasi, Peserta admin, dan Halaman tidak ditemukan.
+- Test frontend Fase 5: `lib/yaumiyahScreen.spec.ts` (17),
+  `lib/dayLabel.spec.ts` (11), `lib/weekday.spec.ts` (4),
+  `stores/yaumiyahScreen.spec.ts` (7). Total frontend 16 berkas / 150 test.
+- Layar untuk fitur backend yang belum ada (data-requests P15/A4, pengumuman
+  M7) menampilkan penjelasan "segera hadir" tanpa memanggil API palsu.
+
+### Audit Fase 1-4
+
 Audit dan perbaikan Fase 1-4 agar backend dan frontend sinkron dengan PRD v1.1
 tanpa mengubah aturan bisnis BR-01..BR-21.
 
@@ -69,8 +105,8 @@ tanpa mengubah aturan bisnis BR-01..BR-21.
 
 - Tetap ditunda: langganan push (FR-PRY-06/08), data-requests dan pengumuman
   (P1/P2), lampiran/kode manual mentoring (P2), impor tajwid (menunggu lisensi
-  dan verifikasi 100 ayat), `adzan.wav` placeholder (PO-03), serta Fase 5
-  (UI/UX).
+  dan verifikasi 100 ayat), dan `adzan.wav` placeholder (PO-03). Fase 5
+  (UI/UX) diimplementasikan pada bagian di atas.
 
 ## [0.4.0] - 2026-12-31
 

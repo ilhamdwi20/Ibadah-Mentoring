@@ -2,10 +2,12 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import AyahCard from '@/components/AyahCard.vue'
+import StateBlock from '@/components/StateBlock.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useBookmarksStore } from '@/stores/bookmarks'
 import { useContentStore } from '@/stores/content'
 import { usePrefsStore } from '@/stores/prefs'
+import { useYaumiyahShortcutStore } from '@/stores/yaumiyahShortcut'
 import type { QuranAyah, QuranSurahDetail } from '@/types/ibadah'
 
 /**
@@ -22,6 +24,23 @@ const auth = useAuthStore()
 const bookmarks = useBookmarksStore()
 const content = useContentStore()
 const prefs = usePrefsStore()
+const shortcut = useYaumiyahShortcutStore()
+
+/** Kartu "Catat tilawah" (P14): jumlah halaman + catat ke yaumiyah. */
+const tilawahPages = ref<number>(2)
+const tilawahBusy = ref(false)
+const tilawahMessage = ref<string | null>(null)
+
+async function catatTilawah(): Promise<void> {
+  tilawahBusy.value = true
+  tilawahMessage.value = null
+  try {
+    const result = await shortcut.recordTilawah(Math.max(1, Math.floor(tilawahPages.value)), 'pagi')
+    tilawahMessage.value = result.message ?? (result.ok ? 'Tilawah dicatat.' : null)
+  } finally {
+    tilawahBusy.value = false
+  }
+}
 
 const kind = computed<'surah' | 'juz'>(() => (route.name === 'quran-juz' ? 'juz' : 'surah'))
 const surahNumber = computed(() => Number(route.params.nomor ?? 0))
@@ -321,13 +340,13 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="reader stack">
+  <section class="reader page">
     <div class="row">
       <RouterLink
-        class="chip"
+        class="back-pill"
         :to="{ name: 'quran-index', query: kind === 'juz' ? { tab: 'juz' } : undefined }"
       >
-        ← Daftar surah &amp; juz
+        ‹ Daftar surah &amp; juz
       </RouterLink>
     </div>
 
@@ -471,21 +490,22 @@ onBeforeUnmount(() => {
       </p>
     </div>
 
-    <section class="card stack" aria-label="Ayat">
-      <p v-if="loading" class="muted" role="status">Memuat bacaan…</p>
+    <section class="reader__ayahs" aria-label="Ayat">
+      <StateBlock v-if="loading" state="loading" :skeleton-rows="3" title="Memuat bacaan" />
 
-      <template v-else-if="error">
-        <p class="notice notice--error" role="alert">{{ error }}</p>
-        <div class="row">
-          <button class="btn" type="button" data-testid="retry-load" @click="load">
-            Coba lagi
-          </button>
-        </div>
-      </template>
+      <StateBlock
+        v-else-if="error"
+        state="error"
+        :message="error"
+        action-label="Coba lagi"
+        @action="load"
+      />
 
-      <template v-else-if="ayahs.length === 0">
-        <p class="muted">Belum ada ayat yang dapat ditampilkan untuk bagian ini.</p>
-      </template>
+      <StateBlock
+        v-else-if="ayahs.length === 0"
+        state="empty"
+        message="Belum ada ayat yang dapat ditampilkan untuk bagian ini."
+      />
 
       <template v-else>
         <AyahCard
@@ -504,14 +524,53 @@ onBeforeUnmount(() => {
           @bookmark="onBookmark"
           @last-read="onLastRead"
           @audio="onAudio"
+          @tafsir="showTafsir = !showTafsir"
         />
       </template>
     </section>
 
-    <p class="muted reader__attribution">
+    <p class="tiny reader__attribution">
       Teks Arab dan terjemah Kemenag RI: EQuran.id. Peta juz: AlQuran.cloud. Audio
       murottal diputar dari CDN saat online.
     </p>
+
+    <!-- Kartu "Catat tilawah" (P14) -->
+    <div v-if="auth.isAuthenticated" class="card card--accent reader__tilawah">
+      <div class="reader__tilawah-deco" aria-hidden="true" />
+      <p class="reader__tilawah-title">Baru membaca? Catat {{ tilawahPages }} halaman tilawah</p>
+      <p class="reader__tilawah-sub">Menambah capaian tilawah hari ini</p>
+      <div class="row reader__tilawah-actions">
+        <button
+          type="button"
+          class="btn-round reader__tilawah-step"
+          aria-label="Kurangi halaman"
+          @click="tilawahPages = Math.max(1, tilawahPages - 1)"
+        >
+          −
+        </button>
+        <span class="reader__tilawah-count">{{ tilawahPages }}</span>
+        <button
+          type="button"
+          class="btn-round reader__tilawah-step"
+          aria-label="Tambah halaman"
+          @click="tilawahPages = Math.min(999, tilawahPages + 1)"
+        >
+          +
+        </button>
+        <button
+          type="button"
+          class="btn btn--sm reader__tilawah-btn"
+          :disabled="tilawahBusy || shortcut.submittingTilawah"
+          @click="catatTilawah"
+        >
+          {{ tilawahBusy || shortcut.submittingTilawah ? 'Menyimpan…' : 'Catat' }}
+        </button>
+      </div>
+      <p v-if="tilawahMessage" class="reader__tilawah-msg" role="status">{{ tilawahMessage }}</p>
+      <p v-if="shortcut.error" class="reader__tilawah-msg" role="alert">{{ shortcut.error }}</p>
+    </div>
+
+    <p class="tiny reader__offline-note">Tersedia offline · baca kapan saja</p>
   </section>
 </template>
 
@@ -541,5 +600,76 @@ onBeforeUnmount(() => {
 
 .reader__attribution {
   font-size: 0.8125rem;
+}
+
+.reader__tilawah {
+  position: relative;
+  overflow: hidden;
+  padding: 1rem 1.125rem 1.125rem;
+  border-radius: var(--radius-card-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.reader__tilawah-deco {
+  position: absolute;
+  right: -20px;
+  top: -18px;
+  width: 130px;
+  height: 130px;
+  border-radius: 50%;
+  background: var(--accent-decor);
+  pointer-events: none;
+}
+
+.reader__tilawah-title {
+  position: relative;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.reader__tilawah-sub {
+  position: relative;
+  font-size: var(--font-size-tiny);
+  color: var(--text-on-accent-muted);
+}
+
+.reader__tilawah-actions {
+  position: relative;
+  align-items: center;
+  gap: 0.625rem;
+}
+
+.reader__tilawah-step {
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.reader__tilawah-count {
+  min-width: 1.5rem;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.reader__tilawah-btn {
+  margin-left: auto;
+  background: #ffffff;
+  color: var(--accent-primary-strong);
+  border: 0;
+}
+
+.reader__tilawah-msg {
+  position: relative;
+  font-size: var(--font-size-tiny);
+  color: var(--text-on-accent-muted);
+}
+
+.reader__offline-note {
+  text-align: center;
+  color: var(--text-tertiary);
 }
 </style>
