@@ -14,13 +14,21 @@
   --surface-secondary-button: #e6ebe7;
   --surface-field-border: #e3e9e4;
   --surface-overlay: rgba(19, 37, 30, 0.45);
+  --surface-accent: #1b5741;
 
   /* Teks */
   --text-primary: #13251e;
   --text-body: #33463e;
-  --text-secondary: #6c7b74;
-  --text-tertiary: #93a19a;
+  /* WCAG 2.2 1.4.3: #6c7b74 hanya 4,45:1 di kartu putih dan 4,09:1 di latar
+     halaman, jadi teks sekunder digelapkan sedikit (#5a6b63: 5,65/5,20:1). */
+  --text-secondary: #5a6b63;
+  /* Pengganti untuk ikon/chevron dekoratif; tetap 4,5:1 di kartu putih. */
+  --text-tertiary: #5a6b63;
   --text-inverse: #ffffff;
+  /* Teks di atas elemen aksen solid (tombol, chip aktif, avatar). */
+  --text-on-accent: #ffffff;
+  /* Kartu aksen selalu hijau gelap (Figma) di kedua tema. */
+  --text-on-accent-surface: #ffffff;
   --text-on-accent-muted: #bfe3d5;
 
   /* Aksen */
@@ -33,6 +41,8 @@
   --accent-mid-soft: #48a585;
   --accent-link: #1e6b4e;
   --accent-decor: #247457;
+  /* Di tema terang aksen sudah gelap, jadi teks di atasnya = accent-primary. */
+  --accent-on-dark: #1b5741;
 
   /* Status */
   --danger-text: #b3261e;
@@ -92,8 +102,18 @@
   --text-secondary: #a4b6ac;
   --text-tertiary: #7f9188;
   --text-inverse: #06201a;
-  --text-on-accent-muted: #a9d6c4;
+  /* Di mode gelap aksen solid lebih terang (#3fa37f), jadi teks di atasnya
+     gelap agar tetap >= 4,5:1 (5,50:1). Kartu aksen memakai --surface-accent
+     yang tetap hijau gelap di kedua tema. */
+  --text-on-accent: #06201a;
+  --surface-accent: #1b5741;
+  --text-on-accent-surface: #ffffff;
+  --text-on-accent-muted: #bfe3d5;
 
+  /* Permukaan kartu aksen tetap hijau gelap di mode gelap, jadi aksen
+     "latar" (accent-*) di sini adalah warna untuk teks di atas latar gelap.
+     --accent-primary-strong adalah latar tombol bulat Dzikir dan cincin;
+     teks di atasnya memakai --text-on-accent, bukan token ini. */
   --accent-primary: #3fa37f;
   --accent-primary-strong: #0b1f18;
   --accent-primary-hover: #4bb48e;
@@ -103,6 +123,9 @@
   --accent-mid-soft: #56b596;
   --accent-link: #6fc9a6;
   --accent-decor: #2b7d63;
+
+  /* Aksen untuk teks di atas latar gelap (kartu aksen, soft, chip). */
+  --accent-on-dark: #6fc9a6;
 
   --danger-text: #ff9e9e;
   --danger-soft: #3a1d1b;

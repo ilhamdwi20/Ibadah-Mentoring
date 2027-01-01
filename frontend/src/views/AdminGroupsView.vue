@@ -346,7 +346,7 @@ onMounted(load)
   height: 28px;
   border-radius: 50%;
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  color: var(--accent-on-dark);
   font-size: 11px;
   font-weight: 700;
   flex: 0 0 auto;

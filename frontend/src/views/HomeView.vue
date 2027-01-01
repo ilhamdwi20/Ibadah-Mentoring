@@ -342,7 +342,7 @@ onMounted(async () => {
 
 .home__schedule-row--active .home__schedule-name,
 .home__schedule-row--active .home__schedule-time {
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
   font-weight: 700;
 }
 

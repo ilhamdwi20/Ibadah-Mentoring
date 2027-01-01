@@ -248,7 +248,9 @@ function continueAsGuest(): void {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--accent-mid-soft);
+  /* Di hero gelap (#0c2a3a), penanda memakai hijau sedang tetap agar teks
+     putih di atasnya memenuhi 4,5:1 di kedua tema (5,7:1). */
+  background: #247457;
   color: #ffffff;
   font-size: 16px;
 }

@@ -257,8 +257,10 @@ onBeforeUnmount(() => {
   gap: 0.75rem;
   padding: 1.5rem 1rem;
   border-radius: 24px;
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
+  /* Kartu kamera selalu hijau gelap di kedua tema (teks putih di atasnya),
+     jadi memakai nilai tetap, bukan --accent-primary yang terang di mode gelap. */
+  background: #1b5741;
+  border-color: #1b5741;
   color: #ffffff;
   text-align: center;
 }
@@ -270,20 +272,22 @@ onBeforeUnmount(() => {
   width: 76px;
   height: 76px;
   border-radius: 50%;
-  background: rgba(46, 139, 110, 0.22);
-  color: #8fe0be;
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
   font-size: 30px;
 }
 
 .scan__camera-text {
   font-size: var(--font-size-body);
   font-weight: 500;
-  color: #e2eef1;
+  color: #ffffff;
 }
 
 .scan__camera-note {
   font-size: var(--font-size-tiny);
-  color: var(--text-secondary);
+  /* Di atas hijau gelap: 6,1:1 (token --text-secondary gelap di tema terang
+     tidak terbaca di sini). */
+  color: #bfe3d5;
   text-align: center;
 }
 
@@ -318,7 +322,7 @@ onBeforeUnmount(() => {
   height: 34px;
   border-radius: 50%;
   background: var(--accent-primary);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-weight: 700;
   flex: 0 0 auto;
 }

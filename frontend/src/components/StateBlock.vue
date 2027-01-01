@@ -200,7 +200,7 @@ const showAction = computed(() => (props.actionLabel === null ? defaultAction.va
 
 .state--success .state__hint {
   background: var(--accent-primary);
-  color: var(--text-inverse);
+  color: var(--text-on-accent);
 }
 
 .state__action {
@@ -210,7 +210,7 @@ const showAction = computed(() => (props.actionLabel === null ? defaultAction.va
   border: 0;
   border-radius: 16px;
   background: var(--accent-primary);
-  color: var(--text-inverse);
+  color: var(--text-on-accent);
   font-size: var(--font-size-tiny);
   font-weight: 700;
 }

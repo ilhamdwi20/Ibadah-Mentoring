@@ -68,8 +68,18 @@ Tidak mengubah aturan bisnis BR-01..BR-21 dan tidak menambah endpoint backend.
   gagal pada `php spark serve` single worker - lulus. SEC-09 tetap membatasi
   10 scan/menit per akun, jadi uji memakai 100 akun berbeda.
 - NFR-08: audit otomatis Playwright 26 rute - target sentuh >= 24 px, nama
-  aksesibel lengkap, 0 `img` tanpa `alt`, satu `h1` per layar. Pembaca layar
-  nyata, zoom 200%, dan kontras terukur belum diuji.
+  aksesibel lengkap, 0 `img` tanpa `alt`, satu `h1` per layar.
+- NFR-08 kontras terukur (`a11y-contrast.mjs`, 24 rute x 2 tema): 0 temuan
+  WCAG 1.4.3 setelah perbaikan token dan komponen (sebelumnya 13 tamu, 150
+  peserta, 47 admin). Token `--text-secondary`/`--text-tertiary` mode terang
+  menjadi `#5a6b63`; token baru `--text-on-accent`, `--surface-accent`,
+  `--text-on-accent-surface`, `--text-on-accent-muted`, dan
+  `--accent-on-dark` untuk teks di atas aksen solid atau permukaan lembut.
+- NFR-08 reflow/zoom emulasi (`a11y-zoom.mjs`, 24 rute): reflow 320 px 0
+  masalah, zoom 200% (viewport 640x400) 0 masalah; `.doa__translation`
+  `overflow-wrap: anywhere` dan `.page-head` `flex-wrap: wrap`.
+- Pembaca layar nyata, urutan fokus papan ketik penuh, dan zoom menu peramban
+  sungguhan masih perlu uji manual.
 
 #### Audit browser (Chromium 390x844, backend + MySQL 8.4 lokal)
 

@@ -432,7 +432,7 @@ function toggleAdzan(): void {
 
 .prayer__row--active .prayer__name,
 .prayer__row--active .prayer__time {
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
   font-weight: 700;
 }
 

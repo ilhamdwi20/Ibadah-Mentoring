@@ -134,11 +134,11 @@ const items = computed<Item[]>(() => [
 
 .bottom-nav__link--active .bottom-nav__icon {
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  color: var(--accent-on-dark);
 }
 
 .bottom-nav__link--active .bottom-nav__label {
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
 }
 
 .bottom-nav__fab {
@@ -154,7 +154,9 @@ const items = computed<Item[]>(() => [
   height: 52px;
   border-radius: 50%;
   background: var(--accent-primary);
-  color: #ffffff;
+  /* Tombol bulat selalu hijau (tema terang #1b5741, tema gelap --accent-primary
+     #3fa37f), jadi ikon di atasnya tetap putih, bukan --text-inverse. */
+  color: var(--text-on-accent);
   font-size: 22px;
   line-height: 1;
   box-shadow: 0 0 0 6px var(--surface-card), 0 4px 14px rgba(27, 87, 65, 0.25);
@@ -162,6 +164,8 @@ const items = computed<Item[]>(() => [
 
 .bottom-nav__fab--active .bottom-nav__fab-icon {
   background: var(--accent-primary-strong);
+  /* Latar --accent-primary-strong gelap di kedua tema, ikon tetap putih. */
+  color: #ffffff;
 }
 
 .bottom-nav__label {

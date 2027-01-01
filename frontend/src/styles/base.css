@@ -86,7 +86,7 @@ button {
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--accent-primary);
-  color: var(--text-inverse);
+  color: var(--text-on-accent);
   font-size: 14px;
   font-weight: 600;
   transition: background 0.15s ease;
@@ -105,7 +105,8 @@ button {
 
 .btn--soft {
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  /* Di mode gelap latar soft gelap, jadi teks memakai aksen terang. */
+  color: var(--accent-on-dark);
 }
 
 .btn--ghost {
@@ -139,7 +140,7 @@ button {
   border: 0;
   border-radius: 50%;
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  color: var(--accent-on-dark);
   font-size: 15px;
   font-weight: 600;
   line-height: 1;
@@ -177,10 +178,13 @@ button {
 }
 
 .card--accent {
-  background: var(--accent-primary);
-  border-color: var(--accent-primary);
+  /* Kartu aksen selalu hijau gelap di kedua tema (Figma), jadi teks di atasnya
+     memakai --text-on-accent-surface*, bukan --text-inverse yang berbalik
+     gelap di mode gelap. */
+  background: var(--surface-accent);
+  border-color: var(--surface-accent);
   border-radius: var(--radius-card-lg);
-  color: var(--text-inverse);
+  color: var(--text-on-accent-surface);
 }
 
 .card--soft {
@@ -290,7 +294,7 @@ button {
 .segmented__item[aria-pressed='true'],
 .segmented__item[aria-selected='true'] {
   background: var(--accent-primary);
-  color: var(--text-inverse);
+  color: var(--text-on-accent);
   font-weight: 600;
 }
 
@@ -315,7 +319,7 @@ button {
 .chip[aria-pressed='true'] {
   border-color: var(--accent-primary);
   background: var(--accent-primary);
-  color: var(--text-inverse);
+  color: var(--text-on-accent);
 }
 
 .chip:disabled {
@@ -438,6 +442,7 @@ button {
 
 .page-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
@@ -519,7 +524,7 @@ button {
   height: 36px;
   border-radius: 50%;
   background: var(--accent-primary);
-  color: #ffffff;
+  color: var(--text-on-accent);
   font-size: var(--font-size-tiny);
   font-weight: 700;
   flex: 0 0 auto;

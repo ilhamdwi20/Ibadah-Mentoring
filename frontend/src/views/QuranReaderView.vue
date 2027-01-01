@@ -610,6 +610,10 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
+  /* Kartu selalu hijau gelap (Figma) di kedua tema. */
+  background: #1b5741;
+  border-color: #1b5741;
+  color: #ffffff;
 }
 
 .reader__tilawah-deco {
@@ -633,7 +637,7 @@ onBeforeUnmount(() => {
 .reader__tilawah-sub {
   position: relative;
   font-size: var(--font-size-tiny);
-  color: var(--text-on-accent-muted);
+  color: #bfe3d5;
 }
 
 .reader__tilawah-actions {
@@ -658,14 +662,16 @@ onBeforeUnmount(() => {
 .reader__tilawah-btn {
   margin-left: auto;
   background: #ffffff;
-  color: var(--accent-primary-strong);
+  /* Latar tombol putih di kedua tema, jadi teks memakai hijau tua tetap
+     (bukan --accent-primary-strong yang gelap di mode gelap). */
+  color: #0f3a2b;
   border: 0;
 }
 
 .reader__tilawah-msg {
   position: relative;
   font-size: var(--font-size-tiny);
-  color: var(--text-on-accent-muted);
+  color: #bfe3d5;
 }
 
 .reader__offline-note {

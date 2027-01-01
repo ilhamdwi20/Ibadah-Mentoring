@@ -384,7 +384,7 @@ function percentBar(row: AttendanceReportRow): number {
 
 .report__avatar {
   background: var(--accent-soft);
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
 }
 
 .report__pct {

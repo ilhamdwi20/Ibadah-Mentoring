@@ -331,7 +331,7 @@ onMounted(async () => {
   height: 34px;
   border-radius: 10px;
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  color: var(--accent-on-dark);
   font-size: 16px;
   flex: 0 0 auto;
 }

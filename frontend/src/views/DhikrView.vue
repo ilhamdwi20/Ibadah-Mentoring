@@ -652,7 +652,7 @@ function resetTasbih(): void {
   height: 34px;
   border-radius: 10px;
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  color: var(--accent-on-dark);
   font-size: 16px;
   flex: 0 0 auto;
 }
@@ -689,7 +689,7 @@ function resetTasbih(): void {
   min-height: 32px;
   border-radius: 12px;
   background: var(--accent-soft);
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
   font-size: var(--font-size-tiny);
   font-weight: 600;
   text-decoration: none;

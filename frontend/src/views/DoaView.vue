@@ -156,5 +156,8 @@ onMounted(async () => {
 .doa__translation {
   font-size: var(--font-size-body);
   color: var(--text-body);
+  /* Sumber berupa URL panjang tanpa spasi; tanpa ini halaman menggulir
+     horizontal di layar 320 px (WCAG 1.4.10). */
+  overflow-wrap: anywhere;
 }
 </style>

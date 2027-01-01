@@ -385,7 +385,7 @@ watch(
   height: 42px;
   border-radius: 12px;
   background: #ffffff;
-  color: var(--accent-primary);
+  color: var(--accent-link);
   font-size: 18px;
   flex: 0 0 auto;
 }
@@ -406,7 +406,7 @@ watch(
 .quran-index__last-title {
   font-size: 14px;
   font-weight: 700;
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
 }
 
 .quran-index__list {
@@ -430,7 +430,7 @@ watch(
   height: 30px;
   border-radius: 10px;
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  color: var(--accent-on-dark);
   font-size: 12px;
   font-weight: 700;
 }

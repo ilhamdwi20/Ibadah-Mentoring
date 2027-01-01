@@ -54,7 +54,7 @@ memindai ulang dalam 1 menit akan mendapat `429 TOO_MANY_ATTEMPTS`.
 
 ## NFR-08 - WCAG 2.2 AA (otomatis, sebagian)
 
-Audit Playwright (Chromium 390x844) pada 26 rute setelah perbaikan:
+Audit Playwright headless (Chromium) pada 26 rute setelah perbaikan:
 
 - Target sentuh minimal 24x24 px (2.5.8): tidak ada pelanggaran.
 - Nama aksesibel pada tombol, tautan, input, select, textarea: tidak ada yang
@@ -63,9 +63,57 @@ Audit Playwright (Chromium 390x844) pada 26 rute setelah perbaikan:
 - Satu `h1` per layar (termasuk halaman tidak ditemukan).
 - `:focus-visible` 2 px, kontras palet mengikuti token Figma.
 
-Yang belum diuji: pembaca layar nyata (NVDA/VoiceOver), urutan fokus papan
-ketik penuh, zoom 200%, teks 200%, dan kontras terukur per pasangan warna
-dengan alat (mis. axe-core). Ini pekerjaan manual yang tersisa.
+### Kontras teks (1.4.3 AA) - terukur
+
+`a11y-contrast.mjs` menghitung rasio kontras dari computed style (warna teks
+vs latar efektif, menelusuri leluhur sampai latar tidak transparan) pada 24
+rute x 2 tema (terang dan gelap), total 48 kombinasi rute-tema. Ambang 4,5:1
+untuk teks normal dan 3:1 untuk teks besar (>= 24 px atau >= 18,66 px tebal).
+
+| Kelompok | Sebelum perbaikan | Sesudah perbaikan |
+| --- | --- | --- |
+| Tamu (`/masuk`, `/privasi`, `/tidak-ada`) | 13 temuan | 0 |
+| Peserta (15 rute) | 150 temuan | 0 |
+| Admin (6 rute) | 47 temuan | 0 |
+
+Temuan awal berasal dari token Figma yang belum memenuhi AA: teks sekunder
+`#6c7b74` (4,45:1 di kartu putih; 4,09:1 di latar halaman), teks tersier
+`#93a19a` (2,69:1), dan beberapa pasangan di mode gelap (aksen terang
+`#3fa37f` dipakai sebagai teks di atas permukaan lembut, teks putih di atas
+aksen terang, serta `--text-inverse` yang berbalik gelap di mode gelap).
+
+Perbaikan yang dilakukan tanpa mengubah susunan visual Figma:
+
+- Token: `--text-secondary` dan `--text-tertiary` mode terang menjadi
+  `#5a6b63` (5,65:1 di putih, 5,20:1 di `#f4f6f3`, 4,96:1 di `#e7f3ed`);
+  token baru `--text-on-accent` (teks di atas aksen solid; `#ffffff` di tema
+  terang, `#06201a` di tema gelap), `--surface-accent` (kartu aksen tetap
+  `#1b5741` di kedua tema), `--text-on-accent-surface` (`#ffffff`),
+  `--text-on-accent-muted` (`#bfe3d5`), dan `--accent-on-dark` (teks/ikon
+  aksen di atas permukaan lembut atau gelap; `#1b5741` terang, `#6fc9a6`
+  gelap).
+- Komponen dan layar: teks di atas aksen solid memakai `--text-on-accent`,
+  teks aksen di permukaan lembut memakai `--accent-on-dark`, kartu kamera
+  pindai dan kartu "Catat tilawah" memakai hijau gelap tetap `#1b5741`
+  dengan teks `#ffffff`/`#bfe3d5`.
+- Catatan aksesibilitas lain yang ikut diperbaiki: `.page-head` kini
+  `flex-wrap: wrap` dan `.doa__translation` memakai `overflow-wrap: anywhere`
+  agar URL panjang tidak memicu gulir horizontal.
+
+### Reflow dan zoom (1.4.10, 1.4.4) - emulasi
+
+`a11y-zoom.mjs` memeriksa 24 rute (tamu, peserta, admin):
+
+- Reflow 1.4.10: viewport 320 x 640 (setara 1280 px pada zoom 400%):
+  **0 masalah** (tidak ada gulir horizontal, tidak ada kontrol keluar layar).
+- Zoom 200% 1.4.4: viewport 640 x 400 (1280 x 800 diperbesar 200%):
+  **0 masalah**. Catatan: ini emulasi lewat ukuran viewport, bukan zoom menu
+  peramban sungguhan; `viewport` meta tidak memblokir pinch-zoom.
+
+Yang belum diuji (manual): pembaca layar nyata (NVDA/VoiceOver), urutan fokus
+papan ketik penuh, dan zoom menu peramban sungguhan. Alat otomatis seperti
+axe-core tidak dipasang; aturan yang dicakup skrip di atas adalah 1.4.3,
+1.4.4, 1.4.10, 2.5.8, 4.1.2 (nama aksesibel), 1.1.1 (`alt`), dan 1.3.1 (`h1`).
 
 ## NFR-06 / NFR-07
 
@@ -78,6 +126,9 @@ dengan alat (mis. axe-core). Ini pekerjaan manual yang tersisa.
 
 Skrip ada di `C:\Users\iqbal\AppData\Local\Temp\opencode\ihm-audit` (di luar
 repo): `loadtest-seed.mjs`, `loadtest-scan.mjs` (NFR-02),
-`loadtest-nfr01.mjs` (NFR-01), `a11y-all.mjs` (NFR-08). Jalankan terhadap
-`php spark serve --port 8081` dengan `.env` yang menunjuk
-`ibadah_mentoring_loadtest`.
+`loadtest-nfr01.mjs` (NFR-01), `a11y-all.mjs`, `a11y-contrast.mjs` (NFR-08
+kontras), dan `a11y-zoom.mjs` (NFR-08 reflow/zoom). Jalankan uji beban
+terhadap `php spark serve --port 8081` dengan `.env` yang menunjuk
+`ibadah_mentoring_loadtest`; audit a11y terhadap Vite dev server (`5173`) dan
+backend `8080` dengan akun uji lokal. Laporan JSON ditulis oleh Node
+(`contrast-report.json`, `zoom-report.json`) di folder yang sama.

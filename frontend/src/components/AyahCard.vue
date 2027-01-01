@@ -115,7 +115,7 @@ defineEmits<{
   height: 24px;
   border-radius: 50%;
   background: var(--accent-soft);
-  color: var(--accent-primary);
+  color: var(--accent-on-dark);
   font-size: 11px;
   font-weight: 700;
 }
@@ -154,7 +154,7 @@ defineEmits<{
 .ayah__tafsir-title {
   font-size: var(--font-size-small);
   font-weight: 700;
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
 }
 
 .ayah__tafsir-body {

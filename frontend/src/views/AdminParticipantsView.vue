@@ -371,7 +371,7 @@ onMounted(load)
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: var(--accent-primary-strong);
+  color: var(--accent-on-dark);
 }
 
 .participants__import {
