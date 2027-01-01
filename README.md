@@ -50,6 +50,10 @@ docs/       PRD dan dokumen teknis
 4. Yaumiyah dan laporannya
 5. Konten ibadah dan PWA
 6. Pengerasan: uji beban, keamanan, aksesibilitas
+7. Ekspansi: P2, UI multi-kelompok, aplikasi mobile
+
+Status per fase (Fase 1-5 selesai dikerjakan; lihat [CHANGELOG.md](CHANGELOG.md)
+dan PRD bab 13 untuk exit criteria):
 
 ## Menjalankan proyek
 
@@ -222,6 +226,10 @@ aksen lembut `#e7f3ed`, teks `#13251e`/`#33463e`/`#6c7b74`. Token ada di
   penjelasan "segera hadir" tanpa memanggil API palsu.
 - Test frontend Fase 5: `lib/yaumiyahScreen.spec.ts`, `lib/dayLabel.spec.ts`,
   `lib/weekday.spec.ts`, dan `stores/yaumiyahScreen.spec.ts`.
+- Test komponen dan layar Fase 5: `components/StateBlock.spec.ts`,
+  `components/BottomNav.spec.ts`, `views/LoginView.spec.ts`,
+  `views/ChangePasswordView.spec.ts`, `views/YaumiyahView.spec.ts`, dan
+  `views/ScanView.spec.ts`. Total 22 berkas / 188 test.
 
 ### Frontend
 
