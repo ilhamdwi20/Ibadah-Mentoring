@@ -35,9 +35,37 @@ Tidak mengubah aturan bisnis BR-01..BR-21 dan tidak menambah endpoint backend.
   Dzikir dan tasbih (P6), Privasi, Peserta admin, dan Halaman tidak ditemukan.
 - Test frontend Fase 5: `lib/yaumiyahScreen.spec.ts` (17),
   `lib/dayLabel.spec.ts` (11), `lib/weekday.spec.ts` (4),
-  `stores/yaumiyahScreen.spec.ts` (7). Total frontend 16 berkas / 150 test.
+  `stores/yaumiyahScreen.spec.ts` (7).
+- Test komponen dan layar Fase 5 (fase berikutnya): `components/StateBlock.spec.ts` (7),
+  `components/BottomNav.spec.ts` (7), `views/LoginView.spec.ts` (6),
+  `views/ChangePasswordView.spec.ts` (5), `views/YaumiyahView.spec.ts` (6),
+  `views/ScanView.spec.ts` (6). Total frontend 22 berkas / 188 test.
+  `frontend/vitest.config.ts` kini memuat plugin `@vitejs/plugin-vue` agar
+  berkas `.vue` ditransformasi dalam test.
 - Layar untuk fitur backend yang belum ada (data-requests P15/A4, pengumuman
   M7) menampilkan penjelasan "segera hadir" tanpa memanggil API palsu.
+
+#### Diperbaiki (audit browser Fase 5)
+
+- Sesi hilang setelah memuat ulang halaman: `auth.restore()` kini
+  single-flight (`return restorePromise`), sehingga penjaga router menunggu
+  `GET /me` selesai sebelum menilai `isAuthenticated`. Sebelumnya panggilan
+  kedua langsung kembali `undefined` selama restore berjalan dan pengguna
+  dilempar ke `/masuk` walau sesi masih sah. Test regresi di
+  `stores/auth.spec.ts`.
+- `StateBlock`: `data-state` kini ada pada elemen `[data-testid="state"]`
+  (sebelumnya hanya kelas `state--*`), dan `hint` dapat disembunyikan dengan
+  string kosong; sebelumnya `withDefaults` mengubah `hint: null` menjadi
+  `undefined` sehingga chip bawaan tetap muncul.
+
+#### Audit browser (Chromium 390x844, backend + MySQL 8.4 lokal)
+
+- 26 rute publik dan privat ter-render tanpa `pageerror`; login, aktivasi
+  akun (P1), persetujuan privasi, ganti password, Yaumiyah (stepper PATCH
+  `row_version` 0 -> 1), Rekap, Target, Izin, Al-Qur'an, Dzikir, layar admin,
+  mode gelap, dan pembacaan offline dari IndexedDB berfungsi.
+- `403` pada `GET /yaumiyah/halangan` untuk peserta laki-laki adalah aturan
+  bisnis yang benar (BR) dan tidak ditampilkan sebagai galat oleh UI.
 
 ### Audit Fase 1-4
 

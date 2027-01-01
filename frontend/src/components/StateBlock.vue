@@ -57,7 +57,15 @@ const defaultHint = computed(() => {
   return null
 })
 
-const resolvedHint = computed(() => (props.hint === undefined ? defaultHint.value : props.hint))
+// withDefaults mengisi prop opsional dengan default, jadi `hint: undefined`
+// dari pemanggil menjadi `null` dan tidak bisa dibedakan dari "tanpa chip".
+// Pakai string kosong sebagai penanda "sembunyikan chip"; nilai lain berarti
+// chip bawaan sesuai state.
+const resolvedHint = computed(() => {
+  if (props.hint === '') return null
+
+  return props.hint ?? defaultHint.value
+})
 const defaultAction = computed(() => {
   if (props.state === 'error') return 'Coba lagi'
   if (props.state === 'empty') return null
@@ -87,6 +95,7 @@ const showAction = computed(() => (props.actionLabel === null ? defaultAction.va
     :class="`state--${state}`"
     :role="state === 'error' ? 'alert' : 'status'"
     data-testid="state"
+    :data-state="state"
   >
     <div class="state__icon" aria-hidden="true">
       <template v-if="state === 'empty'">◫</template>
