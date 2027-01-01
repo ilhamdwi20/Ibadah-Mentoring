@@ -368,8 +368,11 @@ onMounted(async () => {
 
 .admin-settings__switch {
   position: relative;
+  /* Rail 38x22 px, tetapi target sentuh tetap 24 px minimum (WCAG 2.2 2.5.8). */
   width: 38px;
+  min-width: 38px;
   height: 22px;
+  min-height: 24px;
   border: 0;
   border-radius: 11px;
   background: var(--neutral-chip-bg);

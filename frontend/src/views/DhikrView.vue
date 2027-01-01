@@ -666,6 +666,11 @@ function resetTasbih(): void {
 }
 
 .dhikr__link {
+  display: inline-flex;
+  align-items: center;
+  /* WCAG 2.2 2.5.8: target sentuh minimal 24x24 px. */
+  min-height: 24px;
+  padding: 0 0.25rem;
   color: var(--accent-link);
   font-weight: 700;
   white-space: nowrap;

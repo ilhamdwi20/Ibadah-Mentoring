@@ -9,6 +9,7 @@ import StateBlock from '@/components/StateBlock.vue'
       state="empty"
       title="Halaman tidak ditemukan"
       message="Alamat yang Anda buka tidak tersedia atau sudah dipindahkan."
+      title-tag="h1"
     />
     <RouterLink class="btn btn--block" to="/">Kembali ke beranda</RouterLink>
   </section>

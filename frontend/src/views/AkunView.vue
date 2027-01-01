@@ -311,6 +311,12 @@ onMounted(async () => {
 }
 
 .akun__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* WCAG 2.2 2.5.8: target sentuh minimal 24x24 px. */
+  min-width: 24px;
+  min-height: 24px;
   color: var(--text-tertiary);
   font-size: 20px;
   font-weight: 500;
@@ -360,13 +366,22 @@ onMounted(async () => {
 
 .akun__switch {
   position: relative;
+  /* Rail 38x22 px, tetapi target sentuh tetap 24 px minimum (WCAG 2.2 2.5.8). */
   width: 38px;
+  min-width: 38px;
+  min-height: 24px;
   height: 22px;
   border: 0;
   border-radius: 11px;
   background: var(--neutral-chip-bg);
   padding: 0;
   flex: 0 0 auto;
+}
+
+.akun__switch::before {
+  content: '';
+  position: absolute;
+  inset: -1px 0;
 }
 
 .akun__switch--on {

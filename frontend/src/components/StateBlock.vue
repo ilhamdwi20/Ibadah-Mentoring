@@ -19,6 +19,11 @@ const props = withDefaults(
     hint?: string | null
     /** Baris skeleton (jumlah kotak abu-abu) saat state = loading. */
     skeletonRows?: number
+    /**
+     * Elemen judul. Layar yang belum punya <h1> (mis. halaman tidak
+     * ditemukan) memakai "h1" agar struktur heading tetap satu per layar.
+     */
+    titleTag?: 'p' | 'h1' | 'h2'
   }>(),
   {
     title: '',
@@ -26,6 +31,7 @@ const props = withDefaults(
     actionLabel: null,
     hint: null,
     skeletonRows: 3,
+    titleTag: 'p',
   },
 )
 
@@ -104,7 +110,7 @@ const showAction = computed(() => (props.actionLabel === null ? defaultAction.va
       <template v-else-if="state === 'success'">✓</template>
       <template v-else>🔒</template>
     </div>
-    <p class="state__title">{{ resolvedTitle }}</p>
+    <component :is="titleTag" class="state__title">{{ resolvedTitle }}</component>
     <p class="state__message">{{ resolvedMessage }}</p>
     <span v-if="resolvedHint" class="state__hint">{{ resolvedHint }}</span>
     <button

@@ -71,4 +71,13 @@ describe('StateBlock', () => {
     const success = mount(StateBlock, { props: { state: 'success', actionLabel: 'Ulangi' } })
     expect(success.find('button').exists()).toBe(false)
   })
+
+  it('renders the title as a heading when the screen has no other h1', () => {
+    const plain = mount(StateBlock, { props: { state: 'empty' } })
+    expect(plain.find('h1').exists()).toBe(false)
+    expect(plain.find('p.state__title').exists()).toBe(true)
+
+    const asHeading = mount(StateBlock, { props: { state: 'empty', titleTag: 'h1' } })
+    expect(asHeading.find('h1').text()).toBe('Kosong')
+  })
 })

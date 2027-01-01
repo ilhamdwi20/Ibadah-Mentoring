@@ -132,4 +132,11 @@ async function handleLogout(): Promise<void> {
   margin: 0 auto;
   padding: 0 1.25rem 2rem;
 }
+
+/* WCAG 2.2 2.5.8: tautan footer admin minimal 24 px tinggi. */
+.shell__admin-foot a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
 </style>

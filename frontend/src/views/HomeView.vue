@@ -146,7 +146,7 @@ onMounted(async () => {
           </li>
         </ul>
         <div class="list-row">
-          <RouterLink class="tiny" :to="{ name: 'ibadah' }">Jadwal lengkap &amp; kalender →</RouterLink>
+          <RouterLink class="tiny home__all-link" :to="{ name: 'ibadah' }">Jadwal lengkap &amp; kalender →</RouterLink>
         </div>
       </div>
 
@@ -296,6 +296,13 @@ onMounted(async () => {
 
 .home__schedule {
   padding: 0;
+}
+
+.home__all-link {
+  display: inline-flex;
+  align-items: center;
+  /* WCAG 2.2 2.5.8: target sentuh minimal 24x24 px. */
+  min-height: 24px;
 }
 
 .home__schedule-list {
