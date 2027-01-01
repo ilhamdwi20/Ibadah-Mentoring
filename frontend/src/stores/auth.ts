@@ -248,7 +248,12 @@ export const useAuthStore = defineStore('auth', () => {
    * lebih dulu dan jangan memulihkan sesi lama.
    */
   async function restore(): Promise<void> {
-    if (user.value !== null || restorePromise || restoreChecked) return
+    if (user.value !== null || restoreChecked) return
+
+    // Single-flight: pemanggil kedua (mis. penjaga router saat App.vue sudah
+    // memulai restore) harus menunggu promise yang sama, bukan langsung lanjut
+    // dengan user yang masih kosong.
+    if (restorePromise) return restorePromise
 
     restorePromise = (async () => {
       if (readLogoutPending()) {

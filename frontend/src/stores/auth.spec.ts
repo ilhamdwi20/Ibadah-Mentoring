@@ -198,6 +198,38 @@ describe('auth store', () => {
     expect(localStorage.getItem(LOGOUT_PENDING_KEY)).toBeNull()
   })
 
+  it('waits for an in-flight restore instead of resolving with a null user', async () => {
+    // Regresi: App.vue dan penjaga router sama-sama memanggil restore() saat
+    // aplikasi dibuka. Pemanggil kedua dulu langsung lanjut dengan user null
+    // sehingga rute privat dialihkan ke layar masuk walau sesi masih sah.
+    let resolveMe: ((value: unknown) => void) | null = null
+    mockedApi.get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveMe = resolve
+        }),
+    )
+
+    const auth = useAuthStore()
+    const first = auth.restore()
+    const second = auth.restore()
+
+    expect(auth.isAuthenticated).toBe(false)
+    resolveMe!({
+      data: {
+        user: makeUser(),
+        consents: { privacy: true, halangan: false, exact_percentage: false },
+        privacy_notice_version: '1.0',
+      },
+    })
+
+    await Promise.all([first, second])
+
+    expect(auth.isAuthenticated).toBe(true)
+    expect(auth.user?.username).toBe('budi')
+    expect(mockedApi.get).toHaveBeenCalledTimes(1)
+  })
+
   it('stays signed out while a pending logout still cannot reach the server', async () => {
     localStorage.setItem(LOGOUT_PENDING_KEY, '1')
     mockedApi.post.mockRejectedValueOnce(new Error('offline'))
