@@ -73,7 +73,7 @@ Kerjakan **satu fase per iterasi**. Tulis kode bersih tanpa boilerplate berlebih
 
 * **Fase 4 (Ibadah & PWA)**: Cache Jadwal Shalat (EQuran.id) + Countdown + Adzan (saat terbuka), Reader Al-Qur'an/Dzikir/Al-Ma'tsurat/Tasbih offline (IndexedDB), Pintasan "Catat ke Yaumiyah", Bookmark privat, manifest PWA & Service Worker.
 
-* **Fase 5 (UI/UX & Finishing)**: Implementasi seluruh layar di `frontend/` mengikuti wireframe Figma & token desain Apple-style (states: loading, empty, error, offline, locked).
+* **Fase 5 (UI/UX & Finishing)**: Implementasi seluruh layar di `frontend/` mengikuti wireframe dan UI di Figma & token desain Apple-style (states: loading, empty, error, offline, locked).
 
 ## 6. Format Output
 
