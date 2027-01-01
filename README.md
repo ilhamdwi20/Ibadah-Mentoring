@@ -274,6 +274,7 @@ Status: Fase 1 (Fondasi), Fase 2 (Mentoring), Fase 3 (Yaumiyah), Fase 4 (Ibadah 
 - PRD: [docs/PRD.md](docs/PRD.md)
 - Model data: [docs/data-model.md](docs/data-model.md)
 - Kontrak API (OpenAPI): [docs/api-openapi.yaml](docs/api-openapi.yaml)
+- Catatan pengerasan (NFR-01/02/08): [docs/pengerasan.md](docs/pengerasan.md)
 
 ## Aturan kerja
 

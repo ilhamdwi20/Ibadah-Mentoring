@@ -58,6 +58,19 @@ Tidak mengubah aturan bisnis BR-01..BR-21 dan tidak menambah endpoint backend.
   string kosong; sebelumnya `withDefaults` mengubah `hint: null` menjadi
   `undefined` sehingga chip bawaan tetap muncul.
 
+#### Pengerasan (NFR)
+
+- `docs/pengerasan.md`: hasil uji NFR-01, NFR-02, NFR-08 di lingkungan lokal
+  beserta cara mengulang dan yang masih terbuka.
+- NFR-01: 60 scan berurutan, p95 173 ms loopback (373 ms dengan RTT simulasi
+  100 ms) - lulus.
+- NFR-02: 100 scan (100 akun, 5 gelombang x 20) selesai 23,7 detik tanpa
+  gagal pada `php spark serve` single worker - lulus. SEC-09 tetap membatasi
+  10 scan/menit per akun, jadi uji memakai 100 akun berbeda.
+- NFR-08: audit otomatis Playwright 26 rute - target sentuh >= 24 px, nama
+  aksesibel lengkap, 0 `img` tanpa `alt`, satu `h1` per layar. Pembaca layar
+  nyata, zoom 200%, dan kontras terukur belum diuji.
+
 #### Audit browser (Chromium 390x844, backend + MySQL 8.4 lokal)
 
 - 26 rute publik dan privat ter-render tanpa `pageerror`; login, aktivasi
