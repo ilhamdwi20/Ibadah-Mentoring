@@ -12,7 +12,7 @@ assignees: ''
 
 ## Acuan
 
-- Fase: <!-- 1 Fondasi / 2 Mentoring / 3 Yaumiyah / 4 Ibadah & PWA / 5 UI-UX -->
+- Fase: <!-- 1 Fondasi / 2 Mentoring / 3 Yaumiyah / 4 Jadwal ibadah & PWA / 5 UI-UX -->
 - Requirement PRD: <!-- mis. FR-AUTH-03, BR-07, SEC-02 -->
 - Dokumen: `docs/PRD.md` bab <!-- ... -->
 
