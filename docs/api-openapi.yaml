@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Ibadah Mentoring API
-  version: "1.6.0-fase4-fixes"
+  version: "1.7.0-prd-v1.2"
   description: |
     REST API untuk platform Ibadah Mentoring. Spesifikasi ini mencakup endpoint
     Fase 1 (Fondasi): autentikasi, persetujuan privasi, RBAC dan scoping kelompok,
@@ -11,13 +11,14 @@ info:
     dan Fase 3 (Yaumiyah): target berversi per siklus, log harian dengan
     `row_version`, entri tilawah dengan `idempotency_key`, periode halangan,
     ringkasan/statistik pribadi, snapshot laporan Final, serta laporan yaumiyah
-    pembina (JSON/Excel/PDF) sesuai BR-19; dan Fase 4 (Ibadah & PWA): jadwal
-    sholat Kemenag RI (EQuran.id) dengan cache/fallback, kalender Hijriah dan
-    pengingat puasa sunnah BR-12, reader Al-Qur'an (114 surah, 30 juz) dan
-    dzikir dari database sendiri, bookmark/terakhir dibaca privat, serta
-    preferensi kota pengguna. Dataset offline (`quran`, `quran_juz`, `dhikr`)
-    dipublikasikan lewat `content_versions` dengan checksum dan referensi
-    tashih (FR-CNT-01).
+    pembina (JSON/Excel/PDF) sesuai BR-19; dan Fase 4 (Jadwal ibadah & PWA):
+    jadwal sholat Kemenag RI (EQuran.id) dengan cache/fallback, kalender
+    Hijriah dan pengingat puasa sunnah BR-12, serta preferensi kota pengguna.
+
+    Revisi PRD v1.2 (2 Jan 2027): endpoint konten bacaan (`/quran/*`,
+    `/content/dhikr`, `/bookmarks*`, `/meta/version`) dihapus dari spesifikasi;
+    tilawah dan Al-Ma'tsurat tetap menjadi input manual yaumiyah. Kode backend
+    yang berjalan masih memuat endpoint lama sampai revisi kode dikerjakan.
 
     Perbaikan audit Fase 1-4 (`1.6.0-fase4-fixes`): melengkapi endpoint P0
     `PATCH /admin/users/{id}`, impor peserta `.xlsx`, aktifkan kembali akun,
@@ -44,23 +45,6 @@ tags:
   - name: Yaumiyah
   - name: Ibadah
 paths:
-  /meta/version:
-    get:
-      tags: [Publik]
-      summary: Versi dataset konten yang sudah dipublikasikan
-      responses:
-        "200":
-          description: Daftar versi dataset
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      api_version: { type: string, example: v1 }
-                      datasets: { type: object }
   /privacy-notice:
     get:
       tags: [Publik]
@@ -1653,7 +1637,7 @@ paths:
         "409": { description: Periode belum Final (PERIOD_NOT_FINAL) }
         "422": { $ref: "#/components/responses/ValidationError" }
   # -------------------------------------------------------------------------
-  # Fase 4 - Ibadah & PWA (FR-PRY-01..07, FR-QRN-01..06, FR-CNT-01, SEC-10)
+  # Fase 4 - Jadwal ibadah & PWA (FR-PRY-01..08, SEC-10)
   # -------------------------------------------------------------------------
   /cities:
     get:
@@ -1819,157 +1803,6 @@ paths:
                             items: { type: string, enum: [senin_kamis, ayyamul_bidh] }
                           message: { type: [string, "null"] }
         "422": { $ref: "#/components/responses/ValidationError" }
-  /quran/surahs:
-    get:
-      tags: [Ibadah, Publik]
-      summary: Daftar 114 surah Al-Qur'an (FR-QRN-01, 02, 05)
-      description: |
-        Teks Arab dan terjemah Kemenag RI diimpor dari EQuran.id ke database
-        server (bukan panggilan runtime ke penyedia). Bila dataset `quran`
-        sudah dipublikasikan, `meta` memuat `version` dan `checksum` SHA-256
-        untuk sinkronisasi IndexedDB (`GET /meta/version`).
-      responses:
-        "200":
-          description: Daftar surah
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items: { $ref: "#/components/schemas/QuranSurahSummary" }
-                  meta:
-                    type: object
-                    properties:
-                      source: { type: string, example: equran.id }
-                      total: { type: integer }
-                      version: { type: string }
-                      checksum: { type: string }
-                      published_at: { type: string }
-                      license_ref: { type: [string, "null"] }
-                      verified_by: { type: [string, "null"] }
-  /quran/surahs/{id}:
-    get:
-      tags: [Ibadah, Publik]
-      summary: Detail satu surah beserta seluruh ayat (FR-QRN-01, 09)
-      description: |
-        Setiap ayat memuat teks Arab, terjemah Kemenag, latin, tafsir ringkas
-        (bila diimpor), `juz`, `page`, `tajwid` (bila tersedia berlisensi), dan
-        `audio_url` CDN (diputar klien saat online).
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer, minimum: 1, maximum: 114 }
-      responses:
-        "200":
-          description: Surah dan ayatnya
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { $ref: "#/components/schemas/QuranSurahDetail" }
-                  meta:
-                    type: object
-                    properties:
-                      source: { type: string, example: equran.id }
-                      ayah_count: { type: integer }
-                      version: { type: string }
-                      checksum: { type: string }
-        "404":
-          description: Surah tidak ditemukan (SURAH_NOT_FOUND)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-  /quran/juz/{n}:
-    get:
-      tags: [Ibadah, Publik]
-      summary: Ayat dalam satu juz (FR-QRN-02, 05)
-      description: |
-        Pembagian juz memakai pemetaan AlQuran.cloud yang dicatat di
-        `content_versions` (dataset `quran_juz`). `meta` memuat `start`, `end`,
-        `juz_version`, dan `juz_checksum` untuk verifikasi salinan offline.
-      parameters:
-        - name: n
-          in: path
-          required: true
-          schema: { type: integer, minimum: 1, maximum: 30 }
-      responses:
-        "200":
-          description: Daftar ayat juz
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      juz: { type: integer }
-                      ayahs:
-                        type: array
-                        items: { $ref: "#/components/schemas/QuranAyah" }
-                  meta:
-                    type: object
-                    properties:
-                      source: { type: string, example: equran.id }
-                      juz_source: { type: string, example: alquran.cloud }
-                      juz: { type: integer }
-                      ayah_count: { type: integer }
-                      start: { $ref: "#/components/schemas/AyahRef" }
-                      end: { $ref: "#/components/schemas/AyahRef" }
-                      juz_version: { type: string }
-                      juz_checksum: { type: string }
-                      version: { type: string }
-                      checksum: { type: string }
-        "404":
-          description: Data juz belum tersedia (JUZ_NOT_FOUND)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "422": { $ref: "#/components/responses/ValidationError" }
-  /content/dhikr:
-    get:
-      tags: [Ibadah, Publik]
-      summary: Doa, Al-Ma'tsurat, dan tasbih (FR-QRN-03, 04)
-      description: |
-        Butir dari database server dengan `source` (hadis/kitab) dan
-        `verified_by`. Al-Ma'tsurat memiliki `variant` `sughro`/`kubro` dan
-        `session` `pagi`/`petang`. Meta memuat versi dataset `dhikr` bila sudah
-        dipublikasikan.
-      parameters:
-        - name: type
-          in: query
-          schema: { type: string, enum: [doa, matsurat, tasbih] }
-        - name: variant
-          in: query
-          schema: { type: string, maxLength: 64 }
-        - name: session
-          in: query
-          schema: { type: string, maxLength: 32 }
-      responses:
-        "200":
-          description: Daftar dzikir
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: array
-                    items: { $ref: "#/components/schemas/DhikrItem" }
-                  meta:
-                    type: object
-                    properties:
-                      total: { type: integer }
-                      version: { type: string }
-                      checksum: { type: string }
-                      published_at: { type: string }
-                      license_ref: { type: [string, "null"] }
-                      verified_by: { type: [string, "null"] }
-        "422": { $ref: "#/components/responses/ValidationError" }
   /me/prayer-preference:
     put:
       tags: [Me, Ibadah]
@@ -2003,161 +1836,6 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "422": { $ref: "#/components/responses/ValidationError" }
-  /bookmarks:
-    get:
-      tags: [Ibadah]
-      summary: Daftar bookmark dan terakhir dibaca milik sendiri (FR-QRN-06)
-      description: |
-        Privat per pengguna; tidak ada endpoint untuk membaca bookmark pengguna
-        lain. Mengembalikan seluruh bookmark beserta teks ayat dan satu baris
-        `last_read`.
-      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
-      responses:
-        "200":
-          description: Bookmark dan terakhir dibaca
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      bookmarks:
-                        type: array
-                        items: { $ref: "#/components/schemas/Bookmark" }
-                      last_read:
-                        oneOf:
-                          - $ref: "#/components/schemas/Bookmark"
-                          - type: "null"
-                  meta:
-                    type: object
-                    properties:
-                      total: { type: integer }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-    post:
-      tags: [Ibadah]
-      summary: Tambah atau perbarui bookmark ayat (FR-QRN-06)
-      description: |
-        Body hanya menerima `surah`, `ayah`, dan `note`. Menekan ulang ayat yang
-        sama memperbarui catatan dan mengembalikan 200 `meta.replayed = true`;
-        bookmark baru dibalas 201. Ayat harus ada di database.
-      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [surah, ayah]
-              properties:
-                surah: { type: integer, minimum: 1, maximum: 114 }
-                ayah: { type: integer, minimum: 1, maximum: 286 }
-                note: { type: [string, "null"], maxLength: 255 }
-      responses:
-        "201":
-          description: Bookmark dibuat
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { $ref: "#/components/schemas/Bookmark" }
-                  meta:
-                    type: object
-                    properties:
-                      created: { type: boolean }
-                      replayed: { type: boolean }
-        "200":
-          description: Bookmark sudah ada dan diperbarui (meta.replayed = true)
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { $ref: "#/components/schemas/Bookmark" }
-                  meta:
-                    type: object
-                    properties:
-                      created: { type: boolean }
-                      replayed: { type: boolean }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404":
-          description: Ayat tidak ditemukan (AYAH_NOT_FOUND)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "422": { $ref: "#/components/responses/ValidationError" }
-  /bookmarks/last-read:
-    put:
-      tags: [Ibadah]
-      summary: Simpan posisi terakhir dibaca (FR-QRN-06)
-      description: |
-        Satu baris `last_read` per pengguna; pengguna login dapat melanjutkan
-        bacaan di perangkat lain. Tamu hanya diminta masuk tanpa sinkronisasi.
-      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [surah, ayah]
-              properties:
-                surah: { type: integer, minimum: 1, maximum: 114 }
-                ayah: { type: integer, minimum: 1, maximum: 286 }
-      responses:
-        "200":
-          description: Posisi terakhir dibaca tersimpan
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: { $ref: "#/components/schemas/Bookmark" }
-                  meta:
-                    type: object
-                    properties:
-                      synced: { type: boolean }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404":
-          description: Ayat tidak ditemukan (AYAH_NOT_FOUND)
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Error" }
-        "422": { $ref: "#/components/responses/ValidationError" }
-  /bookmarks/{id}:
-    delete:
-      tags: [Ibadah]
-      summary: Hapus bookmark milik sendiri (FR-QRN-06, SEC-02)
-      description: |
-        Bookmark pengguna lain tidak dibedakan dari yang tidak ada: keduanya
-        dibalas 404 `NOT_FOUND`.
-      security: [{ bearerAuth: [] }, { cookieAuth: [] }]
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema: { type: integer }
-      responses:
-        "200":
-          description: Bookmark dihapus
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data:
-                    type: object
-                    properties:
-                      id: { type: integer }
-                      deleted: { type: boolean }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/NotFound" }
 components:
   securitySchemes:
     bearerAuth:
@@ -2249,73 +1927,6 @@ components:
         reasons:
           type: array
           items: { type: string, enum: [senin_kamis, ayyamul_bidh] }
-    AyahRef:
-      type: object
-      properties:
-        surah: { type: integer }
-        ayah: { type: integer }
-    QuranSurahSummary:
-      type: object
-      properties:
-        nomor: { type: integer }
-        name: { type: string }
-        arabic_name: { type: [string, "null"] }
-        translation: { type: [string, "null"] }
-        ayah_count: { type: integer }
-        revelation: { type: [string, "null"] }
-    QuranAyah:
-      type: object
-      properties:
-        surah: { type: integer }
-        ayah: { type: integer }
-        arabic: { type: string }
-        translation: { type: string }
-        latin: { type: [string, "null"] }
-        tafsir: { type: [string, "null"] }
-        juz: { type: [integer, "null"] }
-        page: { type: [integer, "null"] }
-        tajwid: { type: [string, "null"] }
-        audio_url: { type: [string, "null"] }
-        surah_name: { type: [string, "null"] }
-    QuranSurahDetail:
-      allOf:
-        - $ref: "#/components/schemas/QuranSurahSummary"
-        - type: object
-          properties:
-            ayahs:
-              type: array
-              items: { $ref: "#/components/schemas/QuranAyah" }
-    DhikrItem:
-      type: object
-      properties:
-        id: { type: integer }
-        type: { type: string, enum: [doa, matsurat, tasbih] }
-        variant: { type: [string, "null"], enum: [sughro, kubro, null] }
-        session: { type: [string, "null"], enum: [pagi, petang, null] }
-        order: { type: integer }
-        title: { type: [string, "null"] }
-        arabic: { type: [string, "null"] }
-        translation: { type: [string, "null"] }
-        source: { type: [string, "null"] }
-        verified_by: { type: [string, "null"] }
-    Bookmark:
-      type: object
-      properties:
-        id: { type: integer }
-        type: { type: string, enum: [bookmark, last_read] }
-        surah: { type: [integer, "null"] }
-        ayah: { type: [integer, "null"] }
-        surah_name: { type: [string, "null"] }
-        note: { type: [string, "null"] }
-        ayah_text:
-          oneOf:
-            - type: object
-              properties:
-                arabic: { type: string }
-                translation: { type: string }
-            - type: "null"
-        created_at: { type: string }
-        updated_at: { type: string }
     Membership:
       type: object
       properties:

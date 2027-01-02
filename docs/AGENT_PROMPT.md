@@ -4,9 +4,9 @@ Bangun platform **Ibadah Mentoring** (mahasiswa 18+, responsif PWA) secara berta
 
 ## 1. Sumber Acuan
 
-* **Dokumen Utama**: `docs/PRD.md` (v1.1 Final) & `README.md`.
+* **Dokumen Utama**: `docs/PRD.md` (v1.2 Final) & `README.md`.
 
-* **Wireframe UI**: https://www.figma.com/design/VJWPp0iMYzNOJXuGJOPJo3/Mentoring?node-id=0-1&t=DBgseSvDhoYF4S95-1
+* **Wireframe UI**: https://www.figma.com/design/VJWPp0iMYzNOJXuGJOPJo3/Mentoring?node-id=0-1&t=DBgseSvDhoYF4S95-1 — kecuali layar bacaan (Al-Qur'an, doa, dzikir, Al-Ma'tsurat, tasbih) yang dihapus di PRD v1.2.
 
 * **Gaya Visual (Wajib)**: Harus sesuai dengan UI yang ada di link Figma
 
@@ -15,7 +15,7 @@ Bangun platform **Ibadah Mentoring** (mahasiswa 18+, responsif PWA) secara berta
 ```
 nama-proyek/
 ├── backend/       # CodeIgniter 4 REST API (/api/v1), MySQL 8 (utf8mb4_unicode_ci)
-├── frontend/      # Vue 3, Vite, TypeScript, Vue Router, Pinia, vite-plugin-pwa, IndexedDB
+├── frontend/      # Vue 3, Vite, TypeScript, Vue Router, Pinia, vite-plugin-pwa
 ├── docs/          # PRD.md, skema DB, OpenAPI, tautan wireframe
 ├── .github/       # Template tugas & CI testing
 ├── README.md
@@ -47,7 +47,7 @@ nama-proyek/
 
    * **Privasi Pembina (BR-19)**: Pembina HANYA melihat periode **Final** (snapshot beku). Tidak ada akses data harian/tanggal halangan/pembagi. Peserta `P` tanpa persetujuan `exact_percentage` tampil sebagai kategori (`<50%`, `50–79%`, `≥80%`).
 
-7. **Data Ibadah Offline**: Data Al-Qur'an (EQuran.id + pembagian juz AlQuran.cloud) & dzikir **diimpor ke DB server**, bukan hotlink runtime. Cache di frontend via IndexedDB dengan `content_version`.
+7. **Cakupan Ibadah (PRD v1.2)**: Jangan membangun fitur bacaan Al-Qur'an, doa, dzikir, Al-Ma'tsurat reader, tasbih, ataupun bookmark. Yang tersisa hanya jadwal sholat EQuran.id (cache/fallback), kalender Hijriah, pengingat puasa sunnah, adzan saat aplikasi terbuka, dan push P1. Tilawah halaman serta Al-Ma'tsurat pagi/petang hanya komponen input manual yaumiyah.
 
 8. **Keamanan**: Auth web via cookie `HttpOnly; Secure; SameSite=Lax` + CSRF; mobile via Bearer token. Rate limit login (5x/15m/akun) & scan (10x/m/akun).
 
@@ -65,15 +65,15 @@ nama-proyek/
 
 Kerjakan **satu fase per iterasi**. Tulis kode bersih tanpa boilerplate berlebihan. Berhenti dan minta konfirmasi di akhir setiap fase:
 
-* **Fase 1 (Fondasi)**: Setup struktur folder, migrasi MySQL 8 (26 tabel MVP sesuai PRD Bab 8), Auth + CSRF/Token, `must_change_password`, RBAC & scoping kelompok, Persetujuan Privasi (`consents`), Audit Log.
+* **Fase 1 (Fondasi)**: Setup struktur folder, migrasi MySQL 8 (21 tabel MVP / 25 tabel total sesuai PRD Bab 8), Auth + CSRF/Token, `must_change_password`, RBAC & scoping kelompok, Persetujuan Privasi (`consents`), Audit Log.
 
 * **Fase 2 (Mentoring)**: CRUD Sesi & Siklus otomatis, endpoint QR 5 detik, Scan Absensi + device flagging (`is_flagged`), Izin/Sakit, Job Finalisasi otomatis, Headcount fisik, Koreksi manual + log, Laporan Kehadiran (JSON/Excel/PDF).
 
 * **Fase 3 (Yaumiyah)**: Target berversi per siklus, Log harian (`row_version`), Entri Tilawah (`idempotency_key`), Periode Halangan, Snapshot Laporan Final, Laporan Yaumiyah pembina sesuai BR-19.
 
-* **Fase 4 (Ibadah & PWA)**: Cache Jadwal Shalat (EQuran.id) + Countdown + Adzan (saat terbuka), Reader Al-Qur'an/Dzikir/Al-Ma'tsurat/Tasbih offline (IndexedDB), Pintasan "Catat ke Yaumiyah", Bookmark privat, manifest PWA & Service Worker.
+* **Fase 4 (Jadwal ibadah & PWA)**: Cache Jadwal Shalat EQuran.id + Countdown + Adzan (saat terbuka), Kalender Hijriah + `hijri_offset`, Pengingat puasa sunnah BR-12, Push best-effort P1, preferensi kota, manifest PWA & Service Worker.
 
-* **Fase 5 (UI/UX & Finishing)**: Implementasi seluruh layar di `frontend/` mengikuti wireframe dan UI di Figma & token desain Apple-style (states: loading, empty, error, offline, locked).
+* **Fase 5 (UI/UX & Finishing)**: Implementasi seluruh layar di `frontend/` mengikuti wireframe dan UI di Figma (kecuali layar bacaan yang dihapus) & token desain Apple-style (states: loading, empty, error, offline, locked).
 
 ## 6. Format Output
 

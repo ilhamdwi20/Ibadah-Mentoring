@@ -1,21 +1,21 @@
-# PRD v1.1 Platform Ibadah Harian dan Monitoring Mentoring
+# PRD v1.2 Platform Ibadah Harian dan Monitoring Mentoring
 
-26 Des 2026 · @Bintang
+26 Des 2026 · @Bintang — direvisi 2 Jan 2027
 
 ## 1. Status dokumen dan keputusan Product Owner
 
-Dokumen ini adalah versi final v1.1 dan menjadi acuan pengembangan, menggantikan PRD v1.0 (ditetapkan 28 Des 2026). Kewajiban pada kolom Pemblokir tetap harus selesai sebelum pekerjaan terkait dirilis.
+Dokumen ini adalah versi final v1.2 dan menjadi acuan pengembangan, menggantikan PRD v1.1 (26 Des 2026) dan v1.0 (ditetapkan 28 Des 2026). Revisi v1.2 (2 Jan 2027) menghapus fitur bacaan Al-Qur’an, doa, dzikir, Al-Ma’tsurat, dan tasbih; tilawah dan Al-Ma’tsurat tetap ada sebagai komponen input manual yaumiyah. Kewajiban pada kolom Pemblokir tetap harus selesai sebelum pekerjaan terkait dirilis.
 
 | Atribut | Detail |
 | --- | --- |
-| Versi | 1.1 (revisi hasil audit) |
+| Versi | 1.2 (revisi penghapusan konten bacaan) |
 | Pemilik / penyusun v1.0 | Moh Ilham Dwinanto |
-| Status | Final, acuan pengembangan (28 Des 2026); gaya UI dan batas usia diperbarui 30 Des 2026 |
+| Status | Final, acuan pengembangan (28 Des 2026); gaya UI dan batas usia diperbarui 30 Des 2026; konten bacaan dihapus 2 Jan 2027 |
 | Platform Fase 1 | Website responsif berbasis PWA |
 | Arsitektur | REST API (CodeIgniter 4, MySQL 8 atau MariaDB, utf8mb4) dan frontend PWA |
 | Ekspansi | Aplikasi Android/iOS dengan API yang sama; multi-kelompok penuh di UI |
 
-**Cara memakai keputusan.** Kolom “Default kerja” dipakai dalam seluruh dokumen dengan tanda \[PO-xx\]. Yang bertanda diputuskan sudah disetujui; default lainnya berlaku untuk v1.1 dan hanya diubah lewat changelog. “Pemblokir” menyebut pekerjaan yang tidak boleh dimulai atau dirilis sebelum disetujui.
+**Cara memakai keputusan.** Kolom “Default kerja” dipakai dalam seluruh dokumen dengan tanda \[PO-xx\]. Yang bertanda diputuskan sudah disetujui; default lainnya berlaku untuk v1.2 dan hanya diubah lewat changelog. “Pemblokir” menyebut pekerjaan yang tidak boleh dimulai atau dirilis sebelum disetujui.
 
 | ID | Keputusan | Default kerja | Pemblokir |
 | --- | --- | --- | --- |
@@ -35,12 +35,12 @@ Dokumen ini adalah versi final v1.1 dan menjadi acuan pengembangan, menggantikan
 | PO-14 | Retensi setelah peserta keluar | 24 bulan, lalu dianonimkan | Rilis |
 | PO-15 | Password sementara, sesi, rate limit | Lihat FR-AUTH-02 dan 07 | Tidak |
 | PO-16 | Skala dan target NFR | Uji 100 scan dalam 30 detik | Uji beban |
-| PO-17 | Sumber konten, verifikator, tashih | Diputuskan: API EQuran.id (teks disebut bersumber dari Kemenag). Menurut PO (30 Des 2026), tashih LPMQ, verifikator, dan konfirmasi penyimpanan offline ke EQuran.id sudah diurus; buktinya dicatat di content\_versions (tashih\_ref, license\_ref) sebelum rilis. Pelengkap: AlQuran.cloud untuk pembagian juz (dan tajwid bila layak), dengan atribusi | Rilis konten |
-| PO-18 | Perluasan MVP konten Al-Qur’an | Teks dan terjemah P0; tajwid, latin, tafsir, audio P1 | Perencanaan |
 | PO-19 | Ukuran tim dan target rilis | Belum ditetapkan | Jadwal |
 | PO-20 | Satu angka capaian gabungan | Tidak ada | Tidak |
 | PO-21 | Mushaf acuan halaman tilawah | Pengaturan mushaf\_total\_pages, nilai awal diisi super admin | Input tilawah |
 | PO-22 | Penyedia jadwal sholat dan Hijriah | Diputuskan: jadwal shalat dari API EQuran.id; sumber kalender Hijriah dipilih developer | Pengembangan PRY |
+
+PO-17 dan PO-18 dicabut pada v1.2 karena fitur bacaan dihapus; nomor PO lain dipertahankan agar rujukan tetap stabil.
 
 ## 2. Ringkasan produk
 
@@ -49,22 +49,21 @@ Satu PWA yang menggabungkan utilitas ibadah harian dengan mentoring tervalidasi 
 ### Masalah
 
 - Kebutuhan ibadah dan pencatatan pembinaan tersebar di banyak aplikasi atau rekap manual.
-- Amalan harian tidak terhubung dengan bacaan Al-Qur’an dan Al-Ma’tsurat.
 - Absensi mandiri rawan titip absen atau salah jadwal.
 - Rekap sulit dibuat akurat dan adil, terutama untuk peserta baru atau yang halangan.
 
 ### Tujuan
 
-1. **Utilitas ibadah andal:** jadwal sholat metode Kemenag RI lintas zona waktu; Al-Qur’an, do’a, Al-Ma’tsurat, dan tasbih yang dapat dibaca offline.
+1. **Utilitas ibadah andal:** jadwal sholat metode Kemenag RI lintas zona waktu, kalender Hijriah, pengingat puasa sunnah, dan adzan saat aplikasi terbuka.
 2. **Validitas kehadiran:** mempersulit titip absen dengan QR dinamis dan konfirmasi jumlah hadir oleh pembina; auto-Alpa yang konsisten.
-3. **Pencatatan terpadu dan adil:** bacaan digital tersambung ke yaumiyah, dihitung per siklus mentoring, target disesuaikan secara proporsional.
+3. **Pencatatan terpadu dan adil:** amalan yaumiyah, termasuk tilawah dan Al-Ma’tsurat yang dicatat manual, dihitung per siklus mentoring dengan target yang disesuaikan secara proporsional.
 4. **Efisiensi pembina:** laporan siklus, bulanan, tahunan, dan per kelompok dalam Excel dan PDF tanpa rekap manual.
 
 ### Pengguna
 
 | Pengguna | Kebutuhan utama |
 | --- | --- |
-| Guest | Jadwal dan bacaan tanpa akun |
+| Guest | Jadwal sholat dan kalender Hijriah tanpa akun |
 | Peserta (user) | Absen cepat, mengisi amalan, melihat riwayat sendiri |
 | Pembina (admin) | Mengelola sesi dan peserta kelompoknya, laporan |
 | Super admin | Mengelola pembina, kelompok, dan pengaturan |
@@ -97,8 +96,7 @@ Pembina hanya mengakses kelompok yang ditugaskan kepadanya. Aturan ini berlaku d
 
 | Aksi | Guest | User | Admin / Pembina | Super admin |
 | --- | --- | --- | --- | --- |
-| Jadwal sholat, countdown, adzan, bacaan, tasbih | Ya | Ya | Ya | Ya |
-| Bookmark dan terakhir dibaca | Diminta login | Ya | Ya | Ya |
+| Jadwal sholat, countdown, adzan, kalender Hijriah, pengingat puasa | Ya | Ya | Ya | Ya |
 | Scan, izin, sakit, riwayat kehadiran sendiri | — | Ya | — | — |
 | Yaumiyah, target, halangan, statistik sendiri | — | Ya | — | — |
 | Buat, impor, reset, nonaktifkan peserta | — | — | Kelompok binaan | Semua |
@@ -293,7 +291,7 @@ Bila pemberitahuan privasi berubah secara material, pengguna harus menyetujui ul
 
 ## 5. Kebutuhan fungsional dan acceptance criteria
 
-Ada 60 requirement. Acceptance criteria tiap baris ber-ID AC diikuti ID requirement, misalnya AC-FR-AUTH-01. P0 wajib MVP, P1 melengkapi MVP, P2 sesudah MVP.
+Ada 49 requirement. Acceptance criteria tiap baris ber-ID AC diikuti ID requirement, misalnya AC-FR-AUTH-01. P0 wajib MVP, P1 melengkapi MVP, P2 sesudah MVP.
 
 ### Autentikasi dan akun
 
@@ -304,7 +302,6 @@ Ada 60 requirement. Acceptance criteria tiap baris ber-ID AC diikuti ID requirem
 | FR-AUTH-03 | must\_change\_password = 1 pada akun baru dan hasil reset | P0 | Selama flag aktif, semua endpoint privat selain me, change-password, logout membalas 403 |
 | FR-AUTH-04 | Admin dapat mereset password peserta binaan | P0 | Sesuai FR-AUTH-07; admin tidak bisa mereset admin lain |
 | FR-AUTH-05 | Riwayat keanggotaan joined\_date dan left\_date (BR-02) | P0 | Peserta tidak dihitung di luar periodenya; periode tumpang tindih ditolak |
-| FR-AUTH-06 | Guest yang menyimpan penanda diminta login; tanpa sinkronisasi otomatis data lokal | P0 | Prompt muncul; setelah login kembali ke ayat yang sama; tidak ada penanda tersimpan otomatis |
 | FR-AUTH-07 | Password sementara acak minimal 12 karakter, ditampilkan sekali, berlaku 24 jam untuk reset dan 7 hari untuk akun baru; password baru minimal 8 karakter; hash Argon2id atau bcrypt | P0 | Setelah reset, password dan semua token lama ditolak; password sementara ditolak sesudah masa berlakunya |
 | FR-AUTH-08 | Nonaktifkan dan aktifkan akun; peran admin hanya diberikan super admin | P0 | Akun nonaktif tidak bisa login, token tercabut, keanggotaan tertutup (BR-15), tidak menerima Alpa sesudahnya; histori tetap ada |
 | FR-AUTH-09 | Super admin mengelola kelompok, keanggotaan, dan penugasan pembina | P0 | Admin tanpa penugasan mendapat daftar kosong; akses kelompok lain dibalas 404 |
@@ -321,20 +318,6 @@ Ada 60 requirement. Acceptance criteria tiap baris ber-ID AC diikuti ID requirem
 | FR-PRY-06 | Pengingat H-1 malam puasa Senin–Kamis dan Ayyamul Bidh: banner di aplikasi, dan push bila berlangganan | P1 | Banner muncul H-1 setelah Maghrib pada tanggal yang sah |
 | FR-PRY-07 | Pengecualian hari haram puasa dan Ramadhan (BR-12) | P1 | Tidak ada pengingat pada tanggal yang dikecualikan |
 | FR-PRY-08 | Notifikasi push best-effort waktu sholat dengan suara bawaan perangkat; iOS memerlukan pemasangan ke Home Screen | P1 | Pelanggan menerima notifikasi pada perangkat uji Android dan iOS; berhenti langganan menghentikannya |
-
-### Al-Qur’an, do’a, dzikir, tasbih
-
-| ID | Kebutuhan | Prio | Acceptance criteria |
-| --- | --- | --- | --- |
-| FR-QRN-01 | Teks Arab dan terjemah Indonesia standar Kemenag | P0 | 114 surat dan 6236 ayat tampil; checksum sama dengan sumber yang disahkan; data diimpor dari API EQuran.id ke server sendiri (tidak dipanggil saat runtime) dan EQuran.id dicantumkan sebagai sumber |
-| FR-QRN-02 | Navigasi per surat dan juz | P0 | Setiap juz dimulai pada ayat yang sesuai tabel pemetaan juz dari AlQuran.cloud (hanya pembagian juz; teks tetap dari EQuran.id) yang dicatat di content\_versions dan disetujui verifikator (dokumentasi API EQuran.id tidak memuat data juz); ada state loading dan error |
-| FR-QRN-03 | Do’a dan Al-Ma’tsurat Sughro dan Kubro (pagi, petang), disimpan lokal, struktur merujuk almatsurat.com | P0 | Setiap butir punya sumber dan disetujui verifikator; tidak ada hotlink saat runtime |
-| FR-QRN-04 | Tasbih digital dengan teks dan sumber hadits (struktur merujuk tasbih.org/id) | P0 | Hitungan bertahan saat pindah layar; ada reset; setiap dzikir menampilkan sumber |
-| FR-QRN-05 | Teks Qur’an, do’a, dzikir, tasbih di IndexedDB dengan content\_version | P0 | Terbuka dalam mode pesawat; versi naik memperbarui data secara utuh saat online |
-| FR-QRN-06 | Bookmark dan terakhir dibaca tersimpan privat di server | P0 | Muncul di perangkat lain; pengguna lain tidak dapat membacanya |
-| FR-QRN-07 | “Catat ke Yaumiyah” setelah Al-Ma’tsurat; tawaran catat halaman tilawah yang dikonfirmasi pengguna | P1 | Menekan dua kali tidak menggandakan; lompat mundur tidak menghasilkan angka negatif; pada tanggal halangan tombol dan tawaran ini tidak ditampilkan, dan server menolak inputnya (BR-04) |
-| FR-QRN-08 | Dark mode, ukuran font Arab, hapus cache offline | P1 | Pilihan tersimpan; hapus cache tidak menghapus data server |
-| FR-QRN-09 | Tajwid berwarna, transliterasi, tafsir ringkas, audio murottal CDN \[PO-18\] | P1 | Latin dan tafsir (diimpor dari EQuran.id) ada untuk 6236 ayat; data tajwid dari AlQuran.cloud bila developer memastikan tersedia, cocok dengan teks, dan boleh dipakai, dengan 100 ayat sampel disetujui verifikator; audio diputar dari CDN saat online; sumber berizin tercatat; kegagalan audio menampilkan error dan coba lagi |
 
 ### Absensi mentoring
 
@@ -380,7 +363,7 @@ Ada 60 requirement. Acceptance criteria tiap baris ber-ID AC diikuti ID requirem
 | FR-RPT-05 | Banner pengumuman yang dikelola pembina atau super admin | P2 | Tampil hanya dalam masa tayang dan pada kelompok sasaran |
 | FR-RPT-06 | Persentase kehadiran dan label Sementara atau Final (BR-10, 11) | P0 | Hasil sama dengan contoh acuan; kepala laporan memuat metode dan waktu dibuat |
 
-### Privasi, operasional, konten
+### Privasi dan operasional
 
 | ID | Kebutuhan | Prio | Acceptance criteria |
 | --- | --- | --- | --- |
@@ -388,7 +371,6 @@ Ada 60 requirement. Acceptance criteria tiap baris ber-ID AC diikuti ID requirem
 | FR-PRV-02 | Permintaan akses, koreksi, pencabutan, penghapusan; retensi \[PO-14\] | P1 | Permintaan ditangani pembina kelompok peserta (super admin dapat membantu) dan selesai dalam 14 hari \[PO-14\]; lewat retensi, nama, username, alasan, dan device\_hash dikosongkan atau diganti |
 | FR-OPS-01 | Backup harian terenkripsi ke lokasi terpisah, retensi 30 hari, uji restore | P0 | Restore ke lingkungan bersih berhasil sebelum rilis dan tiap kuartal |
 | FR-OPS-02 | Pemantauan cron, API eksternal, error, ruang disk | P1 | Alarm bila finalisasi tidak berjalan 10 menit, API jadwal gagal 3 kali berturut-turut, galat 5xx di atas 5% selama 5 menit, atau disk di atas 80% |
-| FR-CNT-01 | Gerbang rilis konten: sumber, izin, verifikator, dan tanda tashih atau konfirmasi tertulis LPMQ \[PO-17\] | P0 | Setiap dataset punya catatan lengkap; tanpa itu tidak dipublikasikan |
 
 ## 6. Keamanan dan kebutuhan non-fungsional
 
@@ -405,7 +387,7 @@ Ada 60 requirement. Acceptance criteria tiap baris ber-ID AC diikuti ID requirem
 | SEC-07 | Sel Excel berawalan =, +, -, @ dinetralkan; impor dibatasi .xlsx maksimal 2 MB | Alasan berisi rumus tampil sebagai teks |
 | SEC-08 | qr\_secret acak 32 byte per sesi, tidak pernah dikirim ke klien | Periksa semua respons |
 | SEC-09 | Scan dibatasi per akun (10 per menit), bukan hanya IP | 100 akun satu IP tidak terblokir |
-| SEC-10 | Service Worker tidak menyimpan respons privat; logout membersihkan data lokal | Periksa Cache Storage dan IndexedDB setelah logout |
+| SEC-10 | Service Worker tidak menyimpan respons privat; logout membersihkan data lokal | Periksa Cache Storage dan penyimpanan lokal setelah logout |
 | SEC-11 | Audit log append-only untuk login gagal, reset, peran, koreksi, ekspor, persetujuan | Tidak ada endpoint ubah atau hapus |
 | SEC-12 | Log aplikasi tanpa password, token, alasan sakit, atau data halangan | Tinjau log hasil uji |
 | SEC-13 | Prosedur insiden kebocoran data, termasuk pemberitahuan sesuai UU PDP | Dokumen disetujui sebelum rilis |
@@ -423,9 +405,9 @@ Angka berstatus usulan \[PO-16\].
 | NFR-03 | Performa API lain | p95 < 1 detik, laporan satu bulan < 10 detik |
 | NFR-04 | Performa halaman | Konten utama < 2,5 detik pada 4G di ponsel kelas bawah |
 | NFR-05 | Availability | 99,5% per bulan; tanpa deploy pada jam mentoring |
-| NFR-06 | Offline | Jadwal tersimpan dan bacaan terbuka dalam mode pesawat |
+| NFR-06 | Offline | Jadwal sholat tersimpan dapat dibaca dalam mode pesawat |
 | NFR-07 | Kompatibilitas | Dua versi mayor terakhir Chrome Android dan Safari iOS; iOS minimal 16.4 untuk push |
-| NFR-08 | Aksesibilitas | WCAG 2.2 AA pada alur login, scan, yaumiyah, bacaan |
+| NFR-08 | Aksesibilitas | WCAG 2.2 AA pada alur login, scan, yaumiyah |
 | NFR-09 | Maintainability | Unit test untuk BR-02 sampai BR-11 dengan contoh acuan; lulus di CI |
 | NFR-10 | Backup dan recovery | RPO ≤ 24 jam, RTO ≤ 4 jam, diuji (FR-OPS-01) |
 | NFR-11 | Waktu server | Selisih NTP < 1 detik |
@@ -436,19 +418,18 @@ Angka berstatus usulan \[PO-16\].
 Satu aplikasi API monolit dan satu PWA; tanpa microservice, antrean pesan, atau WebSocket.
 
 - **Backend:** CodeIgniter 4, REST di /api/v1, aturan BR dalam lapisan service. Pilih satu database (MySQL 8 atau MariaDB) untuk produksi dan CI. utf8mb4\_unicode\_ci.
-- **Frontend:** PWA responsif, Service Worker, IndexedDB, manifest untuk pemasangan ke Home Screen, scanner QR di dalam aplikasi.
+- **Frontend:** PWA responsif, Service Worker, manifest untuk pemasangan ke Home Screen, scanner QR di dalam aplikasi.
 
 ### Cache dan offline
 
 | Data | Strategi | Pembaruan |
 | --- | --- | --- |
 | App shell | Precache Service Worker | Versi build; tawarkan “Muat ulang” |
-| Bacaan dan dzikir | IndexedDB per dataset | content\_version dan checksum; tukar setelah unduhan lengkap |
-| Jadwal sholat | Bulan ini dan bulan depan per kota | Saat online |
-| Preferensi tampilan, hitungan tasbih | Penyimpanan lokal | — |
+| Jadwal sholat | Bulan ini dan bulan depan per kota (cache server dan salinan lokal) | Saat online |
+| Preferensi tampilan, kota, dan suara adzan | Penyimpanan lokal | — |
 | Data pribadi, QR, laporan | Tidak di-cache | Selalu online |
 
-Penyimpanan browser dapat terhapus. Aplikasi meminta navigator.storage.persist(), menganjurkan pemasangan ke Home Screen, dan mengunduh ulang bila data hilang. Audio tidak tersedia offline.
+Penyimpanan browser dapat terhapus. Aplikasi menganjurkan pemasangan ke Home Screen dan memuat ulang jadwal saat online.
 
 ### Pengingat
 
@@ -472,12 +453,12 @@ Adzan bersuara berjalan di halaman yang terbuka (FR-PRY-04). Push (FR-PRY-08) di
 - Migrasi database otomatis dengan rencana rollback.
 - CI menjalankan unit test aturan bisnis dan uji otorisasi.
 - Satu server diterima untuk MVP; pemulihan mengandalkan FR-OPS-01.
-- Ketergantungan eksternal: penyedia jadwal dan Hijriah, CDN audio, layanan push browser. Masing-masing punya state gagal yang terlihat.
+- Ketergantungan eksternal: penyedia jadwal sholat dan Hijriah, layanan push browser. Masing-masing punya state gagal yang terlihat.
 - Konflik simpan: PATCH membawa row\_version; versi usang dibalas 409 beserta data terbaru.
 
 ## 8. Model data
 
-Ada 30 tabel: 26 untuk MVP, 4 menyusul bersama fiturnya. Kolom tambahan: users.pending\_group\_id dan planned\_join\_date; mentoring\_sessions.timezone, finalized\_at, cancelled\_at; content\_versions.source, verified\_by, verified\_at; deleted\_at pada tilawah\_entries dan halangan\_periods; effective\_from pada app\_settings (unik bersama key). Kolom komponen yaumiyah boleh kosong, begitu juga halangan\_periods.end\_date. Semua punya id, created\_at, dan updated\_at. Foreign key memakai RESTRICT; akun dinonaktifkan atau dianonimkan, tidak dihapus keras.
+Ada 25 tabel: 21 untuk MVP, 4 menyusul bersama fiturnya. Kolom tambahan: users.pending\_group\_id dan planned\_join\_date; mentoring\_sessions.timezone, finalized\_at, cancelled\_at; deleted\_at pada tilawah\_entries dan halangan\_periods; effective\_from pada app\_settings (unik bersama key). Kolom komponen yaumiyah boleh kosong, begitu juga halangan\_periods.end\_date. Semua punya id, created\_at, dan updated\_at. Foreign key memakai RESTRICT; akun dinonaktifkan atau dianonimkan, tidak dihapus keras.
 
 | Tabel | Kolom dan constraint kunci | Indeks utama |
 | --- | --- | --- |
@@ -491,11 +472,6 @@ Ada 30 tabel: 26 untuk MVP, 4 menyusul bersama fiturnya. Kolom tambahan: users.p
 | cities | code unik, province, name, timezone | province |
 | prayer\_schedules\_cache | unik (city\_id, date); waktu, source, fetched\_at | — |
 | prayer\_preferences | unik user\_id; city\_id | — |
-| quran\_surahs | nomor unik, nama, jumlah ayat | — |
-| quran\_ayahs | unik (surah, ayah); teks, terjemah, juz, page, kolom P1 untuk tajwid, latin, tafsir, audio | juz |
-| dhikr\_items | type (doa, matsurat, tasbih), variant, session, order, teks, hadith\_source, verified\_by | (type, variant, session, order) |
-| content\_versions | unik dataset; version, checksum, license\_ref, tashih\_ref, published\_at | — |
-| user\_bookmarks | user\_id, ayah\_id, type (bookmark, last\_read); unik; satu last\_read per user | user\_id |
 | cycles | group\_id, start\_date, end\_date, is\_transition; unik (group\_id, start\_date) | (group\_id, end\_date) |
 | mentoring\_sessions | group\_id, cycle\_id, title, planned\_date, start\_at, end\_at, grace\_end\_at, status, cancel\_reason, qr\_secret, speaker, notes, headcount | (status, grace\_end\_at), (group\_id, start\_at) |
 | mentoring\_attendances | unik (session\_id, user\_id); status, reason, recorded\_by, recorded\_at, is\_late, device\_hash, is\_flagged, group\_id\_snapshot | (user\_id, session\_id) |
@@ -526,14 +502,10 @@ Semua rute berawalan /api/v1. Kontrak rinci (skema, kode error, contoh) ada di `
 | --- | --- | --- |
 | GET /cities, /prayer-schedules | Publik | PRY-01–03 |
 | GET /calendar/hijri, /calendar/fasting | Publik | PRY-05–07 |
-| GET /quran/surahs, /quran/surahs/{id}, /quran/juz/{n} | Publik | QRN-01, 02, 09 |
-| GET /content/dhikr?type= | Publik | QRN-03, 04 |
-| GET /meta/version | Publik | QRN-05 |
 | POST /auth/login, /auth/logout, /auth/change-password | Publik atau login | AUTH-02, 03, 07 |
 | GET /me; POST /me/consents; DELETE /me/consents/{type} | Login | AUTH-03, PRV-01, YMY-07 |
 | GET, POST /me/data-requests | Login | PRV-02 |
 | PUT /me/prayer-preference | Login | PRY-02 |
-| GET, POST /bookmarks; DELETE /bookmarks/{id}; PUT /bookmarks/last-read | Login | QRN-06 |
 | POST, DELETE /push/subscriptions | Publik atau login | PRY-06, 08 |
 | GET /announcements | Login | RPT-05 |
 | GET /mentoring/my-sessions, /mentoring/my-sessions/{id}; GET /mentoring/attendance/history | User | MNT-03, 04 |
@@ -541,7 +513,7 @@ Semua rute berawalan /api/v1. Kontrak rinci (skema, kode error, contoh) ada di `
 | POST /mentoring/attendance/code, /mentoring/attendance/{id}/attachment | User | MNT-09, 13 (P2) |
 | GET, PUT /yaumiyah/targets | User | YMY-04, 08 |
 | GET /yaumiyah/logs; PATCH /yaumiyah/logs/{date} | User | YMY-01–03, 09 |
-| POST /yaumiyah/tilawah; DELETE /yaumiyah/tilawah/{id} | User | YMY-02, 09, QRN-07 |
+| POST /yaumiyah/tilawah; DELETE /yaumiyah/tilawah/{id} | User | YMY-02, 09 |
 | GET, POST /yaumiyah/halangan; PATCH, DELETE /yaumiyah/halangan/{id} | User P | YMY-05, 07 |
 | GET /yaumiyah/summary, /yaumiyah/stats | User | YMY-01, 06 |
 | GET, POST /admin/users; GET, PATCH /admin/users/{id}; POST /admin/users/import | Admin | AUTH-01, 05 |
@@ -597,11 +569,11 @@ Log yang belum ada dibuat dengan row\_version 0. Operasi multi-baris (impor, fin
 
 ## 10. UI/UX
 
-Navigasi peserta: Beranda, Qur’an, Dzikir, Amalan, Akun. Tombol Scan muncul di Beranda saat sesi terbuka. Pembina mendapat menu Sesi, Peserta, Laporan.
+Navigasi peserta: Beranda, Jadwal, Amalan, Rekap, Akun. Tombol Scan muncul di Beranda saat sesi terbuka. Pembina mendapat menu Sesi, Peserta, Laporan.
 
 | Perjalanan | Ketentuan |
 | --- | --- |
-| Guest pertama kali | Pilih kota sekali; bacaan langsung tersedia |
+| Guest pertama kali | Pilih kota sekali; jadwal sholat dan kalender Hijriah langsung tersedia |
 | Login pertama | Ganti password, baca privasi dan setujui, petunjuk pasang ke Home Screen |
 | Scan | Scanner di aplikasi; petunjuk bila izin kamera ditolak; anjuran lapor pembina bila gagal |
 | Yaumiyah | Satu layar, tab Hari ini dan Kemarin, simpan otomatis saat online, batas kunci terlihat |
@@ -611,8 +583,8 @@ Navigasi peserta: Beranda, Qur’an, Dzikir, Amalan, Akun. Tombol Scan muncul di
 | Laporan | Pratinjau, label Sementara atau Final |
 
 - Setiap layar punya state loading, kosong, error dengan coba lagi, offline, sukses, dan terkunci.
-- Kontras diuji pada mode terang dan gelap; warna tajwid punya legenda dan tidak menjadi satu-satunya penanda.
-- Teks Arab dapat diperbesar sampai 200%; target sentuh minimal 44 × 44 px.
+- Kontras diuji pada mode terang dan gelap.
+- Target sentuh minimal 44 × 44 px.
 - Streak dapat disembunyikan, tanpa pesan menyalahkan.
 
 ### Gaya visual
@@ -631,6 +603,7 @@ Arahan Product Owner 30 Des 2026: tampilan dibuat seperti situs web Apple, yaitu
 | Navigasi | Bar bawah terang untuk peserta dan pembina; panel samping untuk layar admin |
 
 - Acuan susunan layar: [wireframe 29 layar](https://claude.ai/artifact/BZHEkrFTDn7P85pyMnLZcF). Wireframe memakai teks placeholder dan bukan desain akhir.
+- Layar bacaan pada wireframe (Al-Qur’an, doa, dzikir, Al-Ma’tsurat, tasbih) tidak termasuk cakupan v1.2.
 - Ketentuan warna di atas untuk mode terang. Warna mode gelap ditetapkan pada tahap desain dan tetap harus memenuhi uji kontras.
 
 ## 11. Skenario uji penerimaan
@@ -640,13 +613,11 @@ Skenario ujung ke ujung ini melengkapi acceptance criteria per requirement.
 | ID | Skenario | Hasil yang diharapkan | FR |
 | --- | --- | --- | --- |
 | UAT-01 | Ganti Tegal ke Makassar; 23.30 setelah Isya | Jadwal berubah; countdown ke Subuh besok; tanpa jam terkini | PRY-02, 03 |
-| UAT-02 | Guest membaca offline lalu menekan terakhir dibaca | Bacaan terbuka; prompt login; tidak ada sinkronisasi | AUTH-06, QRN-05 |
 | UAT-03 | Screenshot QR 11 detik; scan detik 4,5 jeda 2 detik | Ditolak; diterima | MNT-03 |
 | UAT-04 | Dua akun scan dari satu ponsel | Keduanya tercatat dan bertanda kuning | MNT-06 |
 | UAT-05 | Belum absen pada selesai + 10 menit, lalu lewat + 15 | Masih bisa; kemudian Alpa. Koreksi ke Izin tercatat di log | MNT-05, 07 |
 | UAT-06 | Simpan H, H−1, H−2, dan besok | Diterima, diterima, 403, 422 | YMY-03 |
 | UAT-07 | Peserta A halangan 3 hari dalam siklus penuh; peserta B bergabung hari ke-4 | Pembagi jama’ah A dan B masing-masing 20; B tidak mendapat Alpa atau 0% sebelum bergabung | YMY-05, AUTH-05 |
-| UAT-08 | content\_version dinaikkan | Perangkat online memperbarui data | QRN-05 |
 | UAT-09 | Unduh laporan tanpa token, lalu pembina kelompok lain | 401; 404 | RPT-03 |
 | UAT-10 | Ekspor yaumiyah berisi peserta halangan | Persentase tepat; perempuan tanpa persetujuan exact\_percentage tampil kategori; hanya periode Final; tanpa U, tanggal, atau pembagi | RPT-02 |
 | UAT-11 | Sesi libur dibatalkan lalu job jalan | Tidak ada Alpa | MNT-10 |
@@ -670,13 +641,9 @@ Acceptance criteria tiap FR ada di bagian 5 dan endpoint di bagian 9. Tabel ini 
 | --- | --- | --- | --- | --- |
 | AUTH-01–04, 07, 08 | 2, 4 | — | users, auth\_tokens, audit\_logs | UAT-14 |
 | AUTH-05, 09 | 3, 4 | BR-02 | group\_memberships, group\_mentors, groups | UAT-07, 09 |
-| AUTH-06 | 1 | — | user\_bookmarks | UAT-02 |
 | PRY-01–03 | 1 | BR-01 | cities, prayer\_schedules\_cache, prayer\_preferences | UAT-01 |
 | PRY-04, 08 | 1 | — | push\_subscriptions | Spike, AC |
 | PRY-05–07 | 1 | BR-12 | app\_settings, push\_subscriptions | AC |
-| QRN-01–05, 09 | 1 | — | quran\_surahs, quran\_ayahs, dhikr\_items, content\_versions | UAT-02, 08 |
-| QRN-06, 08 | 1 | — | user\_bookmarks | AC |
-| QRN-07 | 3 | BR-06 | yaumiyah\_daily\_logs, tilawah\_entries | AC |
 | MNT-01, 10 | 2 | BR-03, 08 | cycles, mentoring\_sessions | UAT-11 |
 | MNT-02, 03, 06, 09 | 2 | BR-07, 08 | mentoring\_sessions, mentoring\_attendances | UAT-03, 04 |
 | MNT-04, 05, 07, 11, 13 | 2, 4 | BR-09 | mentoring\_attendances, mentoring\_attendance\_logs | UAT-05, 17 |
@@ -689,34 +656,34 @@ Acceptance criteria tiap FR ada di bagian 5 dan endpoint di bagian 9. Tabel ini 
 | RPT-04, 05 | 4 | BR-13 | attendances, daily\_logs, announcements | AC |
 | PRV-01, 02 | 3, 4 | BR-02 | consents, data\_requests, users | UAT-15 |
 | OPS-01, 02 | 4 | — | — (infrastruktur) | UAT-18 |
-| CNT-01 | 1 | — | content\_versions, dhikr\_items | AC |
 | MNT-14 | 2, 3 | BR-03, 17 | groups, cycles, mentoring\_sessions | UAT-19 |
 | Aturan lintas modul | 3, 4 | BR-14–16, 18–21 | privacy\_notices, report\_snapshots | UAT-10, 21, 22 |
 
 ## 13. Roadmap dan risiko
 
-Mentoring dan yaumiyah dikerjakan sebelum konten ibadah agar nilai inti diuji lebih dulu. Jadwal kalender menunggu PO-19.
+Mentoring dan yaumiyah dikerjakan sebelum jadwal ibadah agar nilai inti diuji lebih dulu. Jadwal kalender menunggu PO-19.
 
 | Fase | Isi | Dependency | Exit criteria |
 | --- | --- | --- | --- |
-| 0. Keputusan | PO pemblokir, spike audio, push, kamera; mulai pengurusan izin konten | — | Default disetujui atau diubah |
+| 0. Keputusan | PO pemblokir, spike audio, push, kamera | — | Default disetujui atau diubah |
 | 1. Fondasi | AUTH, PRV-01, kelompok, audit, CI, OPS-01, OpenAPI | Fase 0 | Uji akses lintas peran pada endpoint akun dan kelompok; UAT-14, 15, 18, 21 lulus |
 | 2. Mentoring | MNT P0, laporan kehadiran | Fase 1 | UAT-03–05, 09, 11, 17, 19, 20; uji lapangan 2 sesi |
 | 3. Yaumiyah | YMY, laporan yaumiyah | Fase 1; siklus dari Fase 2 | UAT-06, 07, 10, 12, 13, 16, 22 |
-| 4. Ibadah dan PWA | PRY, QRN P0, offline, pintasan catat | PO-17, PO-22 | UAT-01, 02, 08; FR-CNT-01 |
+| 4. Jadwal ibadah dan PWA | PRY-01–08, jadwal sholat offline, adzan, pengingat puasa | PO-22 | UAT-01; AC FR-PRY-01–08 |
 | 5. Pengerasan | Uji beban, keamanan, aksesibilitas, perangkat nyata; P1 tersisa | Fase 1–4 | NFR lulus; tidak ada cacat Critical atau High |
 | 6. Ekspansi | P2, UI multi-kelompok, mobile | Rilis stabil | Histori laporan utuh |
 
 | Risiko | Level | Mitigasi |
 | --- | --- | --- |
 | Akun terlanjur dibuat untuk orang di bawah 18 tahun, atau teks privasi belum terbit; PP 33/2026 berlaku 16 Januari 2027 | High | Admin memastikan usia sebelum membuat akun; akun dinonaktifkan bila diketahui; teks privasi terbit sebelum data nyata masuk |
-| Izin atau tashih konten menunda Fase 4 | High | Ajukan di Fase 0; fase lain tidak bergantung padanya |
 | Push atau audio tidak sesuai harapan pengguna | Medium | Spike; batasan tertulis di UI |
-| Lingkup 60 requirement terlalu besar untuk tim kecil | High | Rilis bertahap; P2 ditunda |
+| Lingkup 49 requirement terlalu besar untuk tim kecil | High | Rilis bertahap; P2 ditunda |
 | Titip absen lewat relay QR | Medium | FR-MNT-12 |
 | Penyedia jadwal berubah atau mati | Medium | Cache dua bulan; penyedia cadangan |
 
 ## 14. Changelog dari v1.0
+
+Catatan sejarah v1.0 ke v1.1. Rujukan pada fitur bacaan (QRN, CNT-01, PO-17, PO-18) di bagian ini sudah tidak berlaku sejak revisi v1.2; lihat bagian 16.
 
 ### Temuan Critical dan High
 
@@ -783,7 +750,7 @@ Peninjau juga memeriksa bahwa contoh hitung di bagian 4 benar.
 
 Sisa kontradiksi antara teks lama dan aturan baru: panel Perlu disapa masih memakai yaumiyah, data halangan yang dicabut masih tersimpan, kunci unik app\_settings, hak keanggotaan di matriks peran, dan akibat penarikan persetujuan, ditambah tujuh hal yang lebih kecil. Kedua belas perbaikan sudah diterapkan. Cek akhir berikutnya menemukan 10 hal; sembilan diperbaiki, dan pengaturan pengecualian halangan sengaja dipertahankan. Perbaikan setelah cek akhir **belum diperiksa ulang** oleh peninjau terpisah.
 
-Pemeriksaan putaran 2 juga mencatat 60 requirement fungsional dan 30 tabel (26 untuk MVP).
+Pemeriksaan putaran 2 juga mencatat 60 requirement fungsional dan 30 tabel (26 untuk MVP) pada v1.1; v1.2 menjadi 49 requirement dan 25 tabel (21 untuk MVP).
 
 ### Yang masih terbuka
 
@@ -791,3 +758,14 @@ Pemeriksaan putaran 2 juga mencatat 60 requirement fungsional dan 30 tabel (26 u
 - PO-06 diputuskan: persentase tepat dengan persetujuan peserta, hanya periode Final. PO-19 (ukuran tim dan target rilis) belum diputuskan.
 - Panel Perlu disapa kini hanya memakai kehadiran. Product Owner perlu menyetujui hilangnya pemicu yaumiyah.
 - Risiko sisa: persentase tepat dapat membuat lama halangan diperkirakan.
+
+## 16. Changelog v1.1 ke v1.2 (2 Jan 2027)
+
+Revisi ini menghapus seluruh fitur bacaan dari cakupan produk dan tidak mengubah aturan bisnis BR-01–BR-21.
+
+- **Dihapus:** FR-QRN-01–09 (Al-Qur’an, doa, dzikir, Al-Ma’tsurat, tasbih, bookmark, tajwid, offline bacaan), FR-AUTH-06 (penanda bacaan tamu), FR-CNT-01 (gerbang rilis konten bacaan), PO-17, PO-18, UAT-02, dan UAT-08.
+- **Tetap:** tilawah halaman (`tilawah_entries`, `POST/DELETE /yaumiyah/tilawah`) dan komponen Al-Ma’tsurat pagi/petang (`matsurat_am`, `matsurat_pm`) sebagai input manual yaumiyah; pengaturan halangan dan `mushaf_total_pages` tetap \[PO-05, PO-21\].
+- **Model data:** `quran_surahs`, `quran_ayahs`, `dhikr_items`, `content_versions`, dan `user_bookmarks` dihapus; total 25 tabel (21 MVP + 4 menyusul).
+- **API:** endpoint `/quran/*`, `/content/dhikr`, `/bookmarks*`, dan `/meta/version` dihapus dari kontrak. Endpoint jadwal sholat, kalender, preferensi kota, mentoring, yaumiyah, dan admin tidak berubah.
+- **UI dan PWA:** navigasi peserta menjadi Beranda, Jadwal, Amalan, Rekap, Akun; layar bacaan pada wireframe tidak dipakai. Offline hanya untuk jadwal sholat.
+- **Kode:** revisi ini hanya mengubah dokumen rancangan. Penghapusan tabel, endpoint, layar, dan perintah impor bacaan di kode dikerjakan pada perubahan terpisah.

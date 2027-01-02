@@ -4,6 +4,10 @@ Hasil pengujian NFR-01, NFR-02, dan NFR-08 di lingkungan lokal. Dokumen ini
 mencatat apa yang sudah diuji, dengan alat apa, dan apa yang masih terbuka.
 Bukan pengganti uji beban di lingkungan staging.
 
+Catatan revisi PRD v1.2 (2 Jan 2027): fitur bacaan (Al-Qur'an, doa, dzikir,
+Al-Ma'tsurat, tasbih) dihapus dari rancangan; hasil audit di bawah adalah
+catatan implementasi sebelum revisi tersebut.
+
 ## Lingkungan
 
 - Windows 11, PHP 8.3.30 CLI (`php spark serve`, **satu worker**), MySQL 8.4.3.
@@ -117,8 +121,10 @@ axe-core tidak dipasang; aturan yang dicakup skrip di atas adalah 1.4.3,
 
 ## NFR-06 / NFR-07
 
-- Offline: bacaan Al-Qur'an dari IndexedDB `ihm_offline` sudah diverifikasi di
-  browser (mode offline disimulasikan dengan memblokir `/api/**`).
+- Offline: sebelum revisi PRD v1.2, bacaan Al-Qur'an dari IndexedDB
+  `ihm_offline` sudah diverifikasi di browser (mode offline disimulasikan
+  dengan memblokir `/api/**`). Pada rancangan v1.2 hanya jadwal sholat yang
+  tersedia offline; pengujian ulang menunggu revisi kode.
 - Perangkat nyata Android/iOS dan Safari iOS 16.4 belum diuji; hanya Chromium
   headless.
 
