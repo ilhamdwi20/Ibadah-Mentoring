@@ -1,4 +1,4 @@
-# Model Data (Fase 1)
+# Model Data (Fase 1, PRD v1.2)
 
 Acuan: `docs/PRD.md` Bab 8. Semua tabel punya `id`, `created_at`, `updated_at`.
 Engine InnoDB, charset `utf8mb4`, collation `utf8mb4_unicode_ci`.
@@ -9,11 +9,13 @@ Foreign key memakai `RESTRICT`; akun dinonaktifkan atau dianonimkan, tidak dihap
 | Migrasi | Tabel | Fase |
 | --- | --- | --- |
 | `CreateCoreTables` | users, groups, group_memberships, group_mentors, app_settings, auth_tokens, consents, audit_logs, privacy_notices, login_attempts | 1 |
-| `CreateContentTables` | cities, prayer_schedules_cache, prayer_preferences, quran_surahs, quran_ayahs, dhikr_items, content_versions, user_bookmarks | 1 (konsumsi konten Fase 4) |
+| `CreateContentTables` | cities, prayer_schedules_cache, prayer_preferences | 1 (konsumsi jadwal Fase 4) |
 | `CreateMentoringTables` | cycles, mentoring_sessions, mentoring_attendances, mentoring_attendance_logs, attendance_attachments | 1 (perilaku Fase 2) |
 | `CreateYaumiyahAndReportTables` | yaumiyah_targets, yaumiyah_daily_logs, tilawah_entries, halangan_periods, report_snapshots, push_subscriptions, data_requests, announcements | 1 (perilaku Fase 3) |
 
-Total 30 tabel sesuai PRD Bab 8 (26 MVP + 4 menyusul: push_subscriptions P1, data_requests P1, announcements P2, attendance_attachments P2), ditambah satu tabel pendukung `login_attempts` untuk penghitung pembatasan login FR-AUTH-02.
+Total 25 tabel sesuai PRD Bab 8 (21 MVP + 4 menyusul: push_subscriptions P1, data_requests P1, announcements P2, attendance_attachments P2), ditambah satu tabel pendukung `login_attempts` untuk penghitung pembatasan login FR-AUTH-02.
+
+Catatan revisi v1.2: tabel bacaan `quran_surahs`, `quran_ayahs`, `dhikr_items`, `content_versions`, dan `user_bookmarks` dihapus dari rancangan. Migrasi `CreateContentTables` pada kode yang berjalan masih membuat tabel-tabel tersebut; penghapusannya dikerjakan bersama revisi kode. Komponen yaumiyah `tilawah_entries`, `matsurat_am`, dan `matsurat_pm` tetap ada sebagai input manual.
 
 ## Tabel pendukung
 
@@ -46,18 +48,13 @@ Indeks: `(username, created_at)`, `(ip, created_at)`.
 | `privacy_notices` | version, body, is_material, published_at | unik `version` |
 | `audit_logs` | actor_id, action, object_type, object_id, metadata | append-only (SEC-11); indeks `(object_type, object_id)`, `actor_id`, `action` |
 
-### Konten ibadah
+### Jadwal ibadah
 
 | Tabel | Kolom penting | Constraint / indeks |
 | --- | --- | --- |
 | `cities` | code, province, name, timezone | unik `code`; indeks `province` |
 | `prayer_schedules_cache` | city_id, date, imsak…isha, source, fetched_at | unik `(city_id, date)` |
 | `prayer_preferences` | user_id, city_id | unik `user_id` |
-| `quran_surahs` | nomor, name, ayah_count | unik `nomor` |
-| `quran_ayahs` | surah_id, surah, ayah, text_arabic, text_translation, juz, page, tajwid, latin, tafsir, audio_url | unik `(surah, ayah)`; indeks `juz` |
-| `dhikr_items` | type (`doa`/`matsurat`/`tasbih`), variant, session, order, text_arabic, hadith_source, verified_by | indeks `(type, variant, session, order)` |
-| `content_versions` | dataset, version, checksum, license_ref, tashih_ref, source, verified_by, verified_at, published_at | unik `dataset` |
-| `user_bookmarks` | user_id, ayah_id, type (`bookmark`/`last_read`), surah, ayah | unik `(user_id, ayah_id, type)` |
 
 ### Mentoring
 

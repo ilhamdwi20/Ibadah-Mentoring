@@ -5,6 +5,38 @@ penomoran versi mengikuti [Semantic Versioning](https://semver.org/lang/id/).
 
 ## [Belum dirilis]
 
+### Revisi dokumen PRD v1.2 - penghapusan konten bacaan (2 Jan 2027)
+
+Hanya dokumen rancangan yang diubah; kode backend dan frontend belum diubah.
+
+#### Diubah
+
+- `docs/PRD.md` naik ke v1.2: menghapus FR-QRN-01..09, FR-AUTH-06, FR-CNT-01,
+  PO-17, PO-18, UAT-02, dan UAT-08; total menjadi 49 requirement dan 25 tabel
+  (21 MVP + 4 menyusul). BR-01..BR-21 tidak berubah.
+- `docs/data-model.md`: tabel `quran_surahs`, `quran_ayahs`, `dhikr_items`,
+  `content_versions`, dan `user_bookmarks` dihapus dari model data.
+  `tilawah_entries`, `matsurat_am`, dan `matsurat_pm` tetap sebagai input manual
+  yaumiyah.
+- `docs/api-openapi.yaml` (`1.7.0-prd-v1.2`): endpoint `/quran/*`,
+  `/content/dhikr`, `/bookmarks*`, dan `/meta/version` beserta skemanya
+  dihapus.
+- `README.md`: cakupan fitur, teknologi, dan layar Fase 4-5 mengikuti PRD
+  v1.2; warna teks sekunder diperbarui ke `#5a6b63` dan jumlah test frontend
+  menjadi 189. Catatan kode lama yang masih memuat fitur bacaan ditambahkan.
+- `docs/AGENT_PROMPT.md`: acuan PRD v1.2 dan larangan membangun fitur bacaan.
+- `docs/pengerasan.md`: catatan bahwa hasil audit yang menyebut rute bacaan
+  adalah catatan implementasi sebelum revisi v1.2.
+- UI/PWA: navigasi peserta menjadi Beranda, Jadwal, Amalan, Rekap, Akun;
+  offline hanya untuk jadwal sholat.
+
+#### Dihapus dari rancangan
+
+- Fitur Al-Qur'an (surat, juz, ayat, tajwid, bookmark, terakhir dibaca), doa,
+  dzikir, layar baca Al-Ma'tsurat, dan tasbih digital.
+- Dataset offline bacaan (`quran`, `quran_juz`, `dhikr`) dan gerbang rilis
+  konten bacaan.
+
 ### Fase 5 - UI/UX dan penyelesaian (Figma)
 
 Mengikuti wireframe, UI, dan prototipe Figma (frame P0-P16, M1-M7, A1-A4,
@@ -39,7 +71,7 @@ Tidak mengubah aturan bisnis BR-01..BR-21 dan tidak menambah endpoint backend.
 - Test komponen dan layar Fase 5 (fase berikutnya): `components/StateBlock.spec.ts` (7),
   `components/BottomNav.spec.ts` (7), `views/LoginView.spec.ts` (6),
   `views/ChangePasswordView.spec.ts` (5), `views/YaumiyahView.spec.ts` (6),
-  `views/ScanView.spec.ts` (6). Total frontend 22 berkas / 188 test.
+  `views/ScanView.spec.ts` (6). Total frontend 22 berkas / 189 test.
   `frontend/vitest.config.ts` kini memuat plugin `@vitejs/plugin-vue` agar
   berkas `.vue` ditransformasi dalam test.
 - Layar untuk fitur backend yang belum ada (data-requests P15/A4, pengumuman
